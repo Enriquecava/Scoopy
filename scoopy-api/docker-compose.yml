@@ -80,6 +80,10 @@ services:
       SCRAPER_BATCH_DELAY_MS: ${SCRAPER_BATCH_DELAY_MS:-3000}
       SCRAPER_BATCH_INTERVAL_SECONDS: ${SCRAPER_BATCH_INTERVAL_SECONDS:-14400}
       PLAYWRIGHTHEADLESS: ${PLAYWRIGHTHEADLESS:-True}
+      SCREENSHOT_DIR: /app/tmp/screenshot
+      SCREENSHOT_TIMEOUT_MS: ${SCREENSHOT_TIMEOUT_MS:-3000}
+    volumes:
+      - screenshots:/app/tmp/screenshot
 
   # Runs scraper/function/verifier.ts as an HTTP service so the API can request
   # product verification screenshots without needing Node.js in its own image.
@@ -109,6 +113,7 @@ services:
       VERIFIER_PORT: 4000
       VERIFIER_TIMEOUT_MS: ${VERIFIER_TIMEOUT_MS:-25000}
       SCREENSHOT_DIR: /app/tmp/screenshot
+      SCREENSHOT_TIMEOUT_MS: ${SCREENSHOT_TIMEOUT_MS:-3000}
     volumes:
       - screenshots:/app/tmp/screenshot
     extra_hosts:
@@ -135,5 +140,5 @@ networks:
 
 volumes:
   # Shared between "api" (reads, to serve /screenshots/:filename) and
-  # "verifier" (writes, after capturing each screenshot).
+  # "verifier" (verification screenshots) and "scraper" (failure screenshots).
   screenshots:
