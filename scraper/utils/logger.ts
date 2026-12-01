@@ -18,6 +18,9 @@ export const LOG_EVENT = {
   SCRAPER_INCIDENT_ALREADY_OPEN: 'scraper.incident.already_open',
   SCRAPER_INCIDENT_RESOLVED: 'scraper.incident.resolved',
   SCRAPER_INCIDENT_NO_OPEN: 'scraper.incident.no_open',
+  FAILURE_SCREENSHOT_SAVED: 'scraper.failure_screenshot.saved',
+  FAILURE_SCREENSHOT_FAILED: 'scraper.failure_screenshot.failed',
+  BROWSER_CONTEXT_CLOSE_FAILED: 'scraper.browser.context_close_failed',
 } as const;
 
 export const VERIFIER_LOG_EVENT = {
@@ -29,6 +32,9 @@ export const VERIFIER_LOG_EVENT = {
   UNSUPPORTED_PROVIDER: 'verifier.provider.unsupported',
   SERVER_STARTED: 'verifier.server.started',
   REQUEST_FAILED: 'verifier.server.request_failed',
+  FAILURE_SCREENSHOT_SAVED: 'verifier.failure_screenshot.saved',
+  FAILURE_SCREENSHOT_FAILED: 'verifier.failure_screenshot.failed',
+  BROWSER_CLOSE_FAILED: 'verifier.browser.close_failed',
 } as const;
 
 export function normalizeLogError(error: unknown): Record<string, unknown> {

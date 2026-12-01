@@ -105,32 +105,112 @@ flowchart LR
     D --> E[Frontend]
     E --> F[Users]
 ```
-## Docker scripts
+## Manual Docker commands
+
+`docker compose up -d --build` above is the recommended deployment path. The
+following commands reproduce the runtime setup manually and assume that the
+`scoopy-api:latest`, `scoopy-scraper:latest`, and `scoopy-frontend:latest` images
+have already been built. Start the verifier before the API so it initializes
+the shared screenshot volume with the UID/GID expected by Rails.
 
 ```bash
 cd ../Scoopy
 source .env
-```
-
-Scoopy Api
-```bash
-docker run -d   --name scoopy-api   --network scoopy_backend   --add-host=host.docker.internal:host-gateway   -p 3000:3000   -e PGHOST=host.docker.internal   -e PGPORT=$PGPORT   -e PGUSER=$PGUSER   -e PGPASSWORD=$PGPASSWORD   -e PGDATABASE=$PGDATABASE   -e RAILS_ENV=production   -e RAILS_MASTER_KEY=$(cat scoopy-api/config/master.key)   -e CORS_ALLOWED_ORIGINS=$CORS_ALLOWED_ORIGINS   -e SCRAPER_VERIFIER_URL=$SCRAPER_VERIFIER_URL   -e SOLID_QUEUE_IN_PUMA=$SOLID_QUEUE_IN_PUMA   -e SCREENSHOT_DIRECTORY=$SCREENSHOT_DIRECTORY   -v scoopy_screenshots:/rails/tmp/screenshot   -v scoopy_api_logs:/rails/log   scoopy-api:latest
+docker network create scoopy_backend 2>/dev/null || true
+docker volume create scoopy_screenshots
+docker volume create scoopy_scraper_logs
 ```
 
 Scoopy Verifier
 ```bash
-docker run -d   --name scoopy-verifier   --network scoopy_backend   --add-host=host.docker.internal:host-gateway   -p 4000:4000   -e PLAYWRIGHTHEADLESS=False   -e PGHOST=$PGHOST   -e PGPORT=$PGPORT   -e PGUSER=$PGUSER   -e PGPASSWORD=$PGPASSWORD   -e VERIFIER_TIMEOUT_MS=$VERIFIER_TIMEOUT_MS   -e PGDATABASE=$PGDATABASE   -e SCREENSHOT_DIR=/app/tmp/screenshot   -v scoopy_screenshots:/app/tmp/screenshot   -v scoopy_scraper_logs:/app/logs   scoopy-verifier:latest   ./docker/start-verifier.sh
+docker run -d \
+  --name scoopy-verifier \
+  --network scoopy_backend \
+  --add-host=host.docker.internal:host-gateway \
+  -p 4000:4000 \
+  -e PGHOST=host.docker.internal \
+  -e PGPORT="$PGPORT" \
+  -e PGUSER="$PGUSER" \
+  -e PGPASSWORD="$PGPASSWORD" \
+  -e PGDATABASE="$PGDATABASE" \
+  -e VERIFIER_TIMEOUT_MS="${VERIFIER_TIMEOUT_MS:-25000}" \
+  -e SCREENSHOT_DIR=/app/tmp/screenshot \
+  -e SCREENSHOT_TIMEOUT_MS="${SCREENSHOT_TIMEOUT_MS:-3000}" \
+  -v scoopy_screenshots:/app/tmp/screenshot \
+  -v scoopy_scraper_logs:/app/logs \
+  scoopy-scraper:latest \
+  ./docker/start-verifier.sh
+```
+
+Scoopy API
+```bash
+docker run -d \
+  --name scoopy-api \
+  --network scoopy_backend \
+  --add-host=host.docker.internal:host-gateway \
+  -p 3000:3000 \
+  -e PGHOST=host.docker.internal \
+  -e PGPORT="$PGPORT" \
+  -e PGUSER="$PGUSER" \
+  -e PGPASSWORD="$PGPASSWORD" \
+  -e PGDATABASE="$PGDATABASE" \
+  -e RAILS_ENV=production \
+  -e RAILS_MASTER_KEY="$(cat scoopy-api/config/master.key)" \
+  -e CORS_ALLOWED_ORIGINS="$CORS_ALLOWED_ORIGINS" \
+  -e SCRAPER_VERIFIER_URL=http://scoopy-verifier:4000/verify \
+  -e SOLID_QUEUE_IN_PUMA="$SOLID_QUEUE_IN_PUMA" \
+  -e SCREENSHOT_DIRECTORY=/rails/tmp/screenshot \
+  -v scoopy_screenshots:/rails/tmp/screenshot \
+  scoopy-api:latest
 ```
 
 Scoopy Scraper
 ```bash
-docker run -d   --name scoopy-scraper   --network scoopy_backend   --add-host=host.docker.internal:host-gateway   -e API_URL=http://scoopy-api:3000   -e VERIFIER_URL=http://scoopy-verifier:4000   -e SCRAPER_BATCH_DELAY_MS=3000   -e PLAYWRIGHTHEADLESS=True   -e PGHOST=host.docker.internal   -e PGPORT=$PGPORT   -e PGUSER=$PGUSER   -e PGPASSWORD=$PGPASSWORD   -e PGDATABASE=$PGDATABASE   -v scoopy_screenshots:/app/screenshots   -v scoopy_scraper_logs:/app/logs   scoopy-scraper:latest
-```
-Scoopy Frontend
-```bash
-docker run -d   --name scoopy-frontend   --network scoopy_backend   -p 80:80   -p 443:443   -e VITE_API_URL=$VITE_API_URL   scoopy-frontend:latest
+docker run -d \
+  --name scoopy-scraper \
+  --network scoopy_backend \
+  --add-host=host.docker.internal:host-gateway \
+  -e SCRAPER_BATCH_DELAY_MS="${SCRAPER_BATCH_DELAY_MS:-3000}" \
+  -e SCRAPER_BATCH_INTERVAL_SECONDS="${SCRAPER_BATCH_INTERVAL_SECONDS:-14400}" \
+  -e PLAYWRIGHTHEADLESS=True \
+  -e PGHOST=host.docker.internal \
+  -e PGPORT="$PGPORT" \
+  -e PGUSER="$PGUSER" \
+  -e PGPASSWORD="$PGPASSWORD" \
+  -e PGDATABASE="$PGDATABASE" \
+  -e SCREENSHOT_DIR=/app/tmp/screenshot \
+  -e SCREENSHOT_TIMEOUT_MS="${SCREENSHOT_TIMEOUT_MS:-3000}" \
+  -v scoopy_screenshots:/app/tmp/screenshot \
+  -v scoopy_scraper_logs:/app/logs \
+  scoopy-scraper:latest
 ```
 
+Scoopy Frontend
+
+Vite embeds `VITE_API_URL` during the image build; setting it only on
+`docker run` has no effect.
+
+```bash
+docker build \
+  --build-arg VITE_API_URL="$VITE_API_URL" \
+  -t scoopy-frontend:latest \
+  frontend
+
+docker run -d \
+  --name scoopy-frontend \
+  --network scoopy_backend \
+  -p 80:80 \
+  -p 443:443 \
+  scoopy-frontend:latest
+```
+
+The scraper and verifier now write failure screenshots to the same
+`scoopy_screenshots` volume used by the API. The Rails cleanup job removes PNG
+files older than one hour. Inspect the persisted files with:
+
+```bash
+docker run --rm -v scoopy_screenshots:/screenshots alpine ls -lt /screenshots
+```
 
 ## Documentation
 

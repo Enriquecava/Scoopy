@@ -10,6 +10,7 @@ import {AMAZON_PROVIDER_ID,CARREFOUR_PROVIDER_ID, PRIMOR_PROVIDER_ID, DRUNI_PROV
 import { carrefourScraper } from '../providers/carrefour';
 import { elCorteInglesScraper } from '../providers/elCorteIngles';
 import { closeLogger, LOG_EVENT, logger, normalizeLogError } from '../utils/logger';
+import { captureFailureScreenshot } from '../utils/failureScreenshot';
 
 const headless = process.env.PLAYWRIGHTHEADLESS === 'True' ? true : false;
 const MAX_SCRAPER_RETRIES = 3;
@@ -65,8 +66,14 @@ export async function scrapeAndStoreProductPrice(
       await closeScraperIncident({ provider_id, product_id, providers_product_id, asin, ssn: asin, listing_updated_at });
       return price;
     } catch (error) {
-      await context.close();
       lastError = error;
+      const screenshotFile = await captureFailureScreenshot({
+        context,
+        kind: 'scraper',
+        providerId: provider_id,
+        productId: asin,
+        attempt,
+      });
       logger.warn({
         event: LOG_EVENT.PROVIDER_SCRAPE_FAILED,
         asin,
@@ -74,12 +81,28 @@ export async function scrapeAndStoreProductPrice(
         product_id,
         attempt,
         maxAttempts: MAX_SCRAPER_RETRIES,
+        screenshot_file: screenshotFile,
         error: normalizeLogError(error),
       }, `Provider scraper failed on attempt ${attempt}/${MAX_SCRAPER_RETRIES}`);
 
       if (attempt === MAX_SCRAPER_RETRIES) {
         await openScraperIncident({ provider_id, product_id, providers_product_id, asin, ssn: asin, listing_updated_at });
         throw error;
+      }
+    } finally {
+      try {
+        await context.close();
+      } catch (error) {
+        logger.warn(
+          {
+            event: LOG_EVENT.BROWSER_CONTEXT_CLOSE_FAILED,
+            asin,
+            provider_id,
+            attempt,
+            error: normalizeLogError(error),
+          },
+          'Failed to close scraper browser context',
+        );
       }
     }
   }

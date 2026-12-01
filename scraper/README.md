@@ -75,7 +75,10 @@ Required environment variables:
 Optional environment variables:
 
 - `PLAYWRIGHTHEADLESS`
-- `SCRAPER_LOG_FILE`
+- `SCREENSHOT_DIR`: directory for verifier and failure screenshots. Locally it
+  defaults to `tmp/screenshot` when commands run from `scraper/`.
+- `SCREENSHOT_TIMEOUT_MS`: maximum time to wait for a failure screenshot
+  before continuing with the original error.
 
 ## Manual Execution
 
@@ -120,6 +123,32 @@ FRONTEND_TEST_URL=http://localhost:4173 node --import tsx --test test/product-de
 These browser tests mock the API; they do not modify application data.
 
 If you want browser windows visible while debugging, leave `PLAYWRIGHTHEADLESS` unset or set it to any value other than `True`.
+
+## Failure Screenshots
+
+When a provider scrape attempt fails, the scraper takes a screenshot of the
+last open Playwright page before closing its browser context. The verifier does
+the same for verification errors and timeouts. Capturing a screenshot is
+best-effort: it never replaces the original scraper or verifier error.
+
+In Docker Compose, both services write PNG files to
+`/app/tmp/screenshot`, mounted on the shared `screenshots` volume. The filename
+is a UUID and is included in the corresponding `*.failure_screenshot.saved`
+log event together with the failure metadata.
+
+From the repository root, list recent files or copy one for inspection with:
+
+```bash
+docker compose -f scoopy-api/docker-compose.yml exec scraper \
+  ls -lt /app/tmp/screenshot
+
+docker compose -f scoopy-api/docker-compose.yml cp \
+  scraper:/app/tmp/screenshot/<filename>.png ./
+```
+
+The Rails API cleanup job removes PNG files in this shared directory after one
+hour. A failure that occurs before a Playwright page is opened cannot produce a
+page screenshot, but the original failure is still logged explicitly.
 
 ## Automatic Execution
 
