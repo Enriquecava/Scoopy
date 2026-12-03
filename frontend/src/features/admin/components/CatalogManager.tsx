@@ -12,6 +12,8 @@ type CatalogItem = {
   normalized_unit?: string | null
 }
 
+const MIN_NORMALIZATION_FACTOR = 1e-12
+
 export function CatalogManager({ catalog, title }: { catalog: CatalogType; title: string }) {
   const { t } = useTranslation()
   const [items, setItems] = useState<CatalogItem[]>([])
@@ -69,6 +71,21 @@ export function CatalogManager({ catalog, title }: { catalog: CatalogType; title
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (catalog === 'unit_measures') {
+      const hasNormalization = normalizationDimension !== '' || normalizationFactor.trim() !== '' || normalizedUnit.trim() !== ''
+      const factor = Number(normalizationFactor)
+
+      if (normalizationFactor.trim() !== '' && (!Number.isFinite(factor) || factor < MIN_NORMALIZATION_FACTOR)) {
+        setError(t('admin.normalizationFactorPositive'))
+        return
+      }
+
+      if (hasNormalization && (!normalizationDimension || normalizationFactor.trim() === '' || normalizedUnit.trim() === '')) {
+        setError(t('admin.normalizationConfigIncomplete'))
+        return
+      }
+    }
+
     const payload = catalog === 'unit_measures'
       ? {
           name,
@@ -108,7 +125,7 @@ export function CatalogManager({ catalog, title }: { catalog: CatalogType; title
               id={`normalization-factor-${catalog}`}
               aria-label={t('admin.normalizationFactor')}
               type="number"
-              min="0"
+              min="0.000000000001"
               step="any"
               value={normalizationFactor}
               onChange={(event) => setNormalizationFactor(event.target.value)}

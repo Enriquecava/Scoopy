@@ -46,8 +46,11 @@ required presentation ID.
   measure cannot be compared. The factor is the number of comparable units in
   one catalog unit (for example, `g` uses `0.001` to normalize to `kg`, and
   `ml` uses `0.001` to normalize to `L`). Mass normalizes to `kg` and volume
-  to `L`; count measures can use a product-appropriate label such as `pañal`.
-  Measures representing the same count unit must use the same normalized label.
+  to `L`. For generic counts, use `unidad`; use a semantic label such as
+  `pañal` only for a measure that specifically represents diapers. Count aliases
+  such as `ud`, `unidad` and `pañal` are not inferred as equivalent; measures
+  used to compare presentations of the same product must explicitly share the
+  same normalized label.
   Existing measures remain unconfigured until an admin sets these values.
 - `POST /products/:product_id/presentations` and `PATCH` or `DELETE` on
   `/products/:product_id/presentations/:id`: admin presentation management.

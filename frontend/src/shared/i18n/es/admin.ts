@@ -21,10 +21,12 @@ export const admin = {
   brands: 'Marcas',
   categories: 'Categorías',
   measures: 'Unidades de medida',
-  normalizationHint: 'El factor indica cuántas unidades comparables hay en 1 unidad del catálogo (p. ej., 1 g = 0,001 kg; 1 ml = 0,001 L). La masa se expresa en kg y el volumen en L. Para conteo, usa la etiqueta correspondiente, como pañal. Deja los tres campos vacíos si no se puede comparar.',
+  normalizationHint: 'El factor indica cuántas unidades comparables hay en 1 unidad del catálogo (p. ej., 1 g = 0,001 kg; 1 ml = 0,001 L). La masa se expresa en kg y el volumen en L. Para conteo, usa factor 1 para una pieza, “unidad” en medidas genéricas y una etiqueta específica (p. ej., “pañal”) solo cuando la medida lo represente. No se infieren equivalencias entre “ud”, “unidad” y “pañal”; para comparar presentaciones del mismo producto deben compartir la misma etiqueta. Deja los tres campos vacíos si no se puede comparar.',
   normalizationDimension: 'Tipo de medida',
   normalizationFactor: 'Equivalencia a unidad comparable',
+  normalizationFactorPositive: 'El factor debe ser un número positivo representable (mínimo 0,000000000001).',
   normalizedUnit: 'Unidad comparable',
+  normalizationConfigIncomplete: 'Completa dimensión, factor y unidad comparable, o deja los tres campos vacíos.',
   noNormalization: 'Sin normalización',
   normalizationMapping: '1 {{measure}} = {{factor}} {{unit}}',
   dimensions: {

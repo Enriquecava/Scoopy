@@ -56,6 +56,14 @@ class ProductEnrichmentTest < ActionDispatch::IntegrationTest
       normalization_factor: "0"
     }, headers: @admin_headers, as: :json
     assert_response :unprocessable_content
+
+    post "/unit_measures", params: {
+      name: "negative measure",
+      normalization_dimension: "mass",
+      normalization_factor: "-0.001",
+      normalized_unit: "kg"
+    }, headers: @admin_headers, as: :json
+    assert_response :unprocessable_content
   end
 
   test "multiple presentations of the same provider keep prices separate" do

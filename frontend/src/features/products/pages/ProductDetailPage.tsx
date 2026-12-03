@@ -5,6 +5,12 @@ import { apiClient } from '../../../shared/api/client'
 import { useAuth } from '../../../app/providers/AuthProvider'
 import { useTranslation } from '../../../shared/i18n'
 import { ProductEnrichment } from '../components/ProductEnrichment'
+import {
+  latestPricesByListingPresentation,
+  listingPresentationPriceKey,
+  normalizePackagePrice,
+  priceHistoryForPresentation,
+} from '../utils/priceNormalization'
 
 type ProviderProduct = {
   id: number
@@ -176,18 +182,6 @@ function formatNormalizedCurrency(value: number, locale: string, currency = 'EUR
   }).format(value)
 }
 
-function getNormalizedPrice(price: number, presentation: ProductPresentation | undefined) {
-  const quantity = Number(presentation?.unit?.value)
-  const factor = Number(presentation?.unit_measure?.normalization_factor)
-  const normalizedUnit = presentation?.unit_measure?.normalized_unit
-
-  if (!normalizedUnit || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(factor) || factor <= 0) {
-    return null
-  }
-
-  return price / (quantity * factor)
-}
-
 function presentationLabel(presentation: ProductPresentation, unknownLabel: string) {
   return presentation.unit && presentation.unit_measure
     ? `${presentation.unit.value} ${presentation.unit_measure.name}`
@@ -310,9 +304,7 @@ export function ProductDetailPage() {
   }
 
   const priceHistory = useMemo(
-    () => selectedPresentation === null
-      ? []
-      : allPriceHistory.filter((entry) => entry.product_presentation_id === selectedPresentation),
+    () => priceHistoryForPresentation(allPriceHistory, selectedPresentation),
     [allPriceHistory, selectedPresentation],
   )
 
@@ -328,20 +320,10 @@ export function ProductDetailPage() {
     return latestEntry ? formatDate(latestEntry.created_at, locale) : null
   }, [locale, priceHistory])
 
-  const latestPriceByProvider = useMemo(() => {
-    const prices = new Map<string, PriceHistoryItem>()
-
-    ;[...allPriceHistory]
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      .forEach((entry) => {
-        const key = `${entry.providers_product_id}:${entry.product_presentation_id}`
-        if (entry.providers_product_id !== null && !prices.has(key)) {
-          prices.set(key, entry)
-        }
-      })
-
-    return prices
-  }, [allPriceHistory])
+  const latestPriceByProvider = useMemo(
+    () => latestPricesByListingPresentation(allPriceHistory),
+    [allPriceHistory],
+  )
 
   const selectedPresentationDetails = product?.presentations.find((presentation) => presentation.id === selectedPresentation)
   const normalizedUnit = selectedPresentationDetails?.unit_measure?.normalized_unit ?? null
@@ -372,7 +354,7 @@ export function ProductDetailPage() {
         return
       }
 
-      const numericPrice = getNormalizedPrice(packagePrice, selectedPresentationDetails) ?? packagePrice
+      const numericPrice = normalizePackagePrice(packagePrice, selectedPresentationDetails) ?? packagePrice
       const dayKey = new Date(entry.created_at).toISOString().slice(0, 10)
       const current = groupedEntries.get(dayKey)
 
@@ -572,9 +554,13 @@ export function ProductDetailPage() {
                   const incident = scraperIncidents.find(
                     (item) => item.providers_product_id === provider.id && item.product_presentation_id === provider.product_presentation_id,
                   )
-                  const latestPrice = latestPriceByProvider.get(`${provider.id}:${provider.product_presentation_id}`)
+                  const latestPrice = latestPriceByProvider.get(
+                    listingPresentationPriceKey(provider.id, provider.product_presentation_id),
+                  )
                   const numericPrice = latestPrice ? Number.parseFloat(String(latestPrice.price)) : Number.NaN
-                  const normalizedPrice = Number.isFinite(numericPrice) ? getNormalizedPrice(numericPrice, presentation) : null
+                  const normalizedPrice = Number.isFinite(numericPrice)
+                    ? normalizePackagePrice(numericPrice, presentation)
+                    : null
                   const normalizedUnitForListing = presentation?.unit_measure?.normalized_unit
                   const isActive = !incident
 
