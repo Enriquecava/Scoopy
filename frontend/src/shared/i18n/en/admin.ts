@@ -21,5 +21,18 @@ export const admin = {
   brands: 'Brands',
   categories: 'Categories',
   measures: 'Measurement units',
+  normalizationHint: 'The factor is how many comparable units are in 1 catalog unit (e.g. 1 g = 0.001 kg; 1 ml = 0.001 L). Mass uses kg and volume uses L. For counts, use factor 1 for one item, “unit” for generic measures, and a specific label (e.g. “diaper”) only when the measure represents it. “pc”, “unit” and “diaper” are not inferred as equivalent; presentations of the same product must share the same label to compare. Leave all three fields empty when it cannot be compared.',
+  normalizationDimension: 'Measurement type',
+  normalizationFactor: 'Equivalent in comparison unit',
+  normalizationFactorPositive: 'The factor must be a positive representable number (minimum 0.000000000001).',
+  normalizedUnit: 'Comparison unit',
+  normalizationConfigIncomplete: 'Provide the dimension, factor and comparison unit, or leave all three empty.',
+  noNormalization: 'Not normalized',
+  normalizationMapping: '1 {{measure}} = {{factor}} {{unit}}',
+  dimensions: {
+    mass: 'Mass',
+    volume: 'Volume',
+    count: 'Count',
+  },
   catalogDeleteConfirm: 'Delete this catalog item? Items in use cannot be deleted.',
 } as const

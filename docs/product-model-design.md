@@ -41,6 +41,17 @@ required presentation ID.
 
 - `GET /brands`, `/categories`, `/unit_measures`: authenticated catalog reads.
 - `POST`, `PATCH /:id`, `DELETE /:id` on those paths: admin catalog management.
+  Unit measures can include `normalization_dimension`, `normalization_factor`,
+  and `normalized_unit`. Configure all three together; leave them unset when a
+  measure cannot be compared. The factor is the number of comparable units in
+  one catalog unit (for example, `g` uses `0.001` to normalize to `kg`, and
+  `ml` uses `0.001` to normalize to `L`). Mass normalizes to `kg` and volume
+  to `L`. For generic counts, use `unidad`; use a semantic label such as
+  `pañal` only for a measure that specifically represents diapers. Count aliases
+  such as `ud`, `unidad` and `pañal` are not inferred as equivalent; measures
+  used to compare presentations of the same product must explicitly share the
+  same normalized label.
+  Existing measures remain unconfigured until an admin sets these values.
 - `POST /products/:product_id/presentations` and `PATCH` or `DELETE` on
   `/products/:product_id/presentations/:id`: admin presentation management.
   Supply `{ "presentation": { "value": 120, "unit_measure_id": 1 } }`, or
@@ -53,6 +64,11 @@ required presentation ID.
   the same product and provider.
 - Product detail, price-history and incident responses include presentation
   and listing IDs. The product creation payload remains unchanged.
+  Product detail and the unit-measure catalog return normalization metadata.
+  The frontend divides the package price by the presentation quantity
+  converted with the unit measure's factor. It only displays normalized prices
+  for fully configured measures and keeps price history scoped to one
+  presentation.
 
 The scraper batch processes every listing separately. CLI lookup accepts an SSN
 and optionally a provider ID; if an SSN exists at several providers, the
