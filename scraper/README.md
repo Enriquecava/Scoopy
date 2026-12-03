@@ -107,15 +107,17 @@ database whose name ends in `_test`. Set the usual `PGHOST`, `PGPORT`, `PGUSER`,
 `PGPASSWORD` and `PGDATABASE` variables, then run from `scraper/`:
 
 ```bash
-node --import tsx --test test/postgres.test.ts
+npm test
 ```
 
-The product-detail browser tests reuse the scraper's Playwright dependency.
-Start the frontend built with its default API URL (`http://localhost:3000`),
-then run from `scraper/` with `FRONTEND_TEST_URL` set to that frontend's URL:
+`npm test` runs the screenshot utility tests, the database integration tests,
+and the product-detail browser tests. The browser tests require an isolated
+PostgreSQL database, Chromium, and a built frontend served at `http://localhost:4173`
+with its default API URL (`http://localhost:3000`). Run the frontend preview
+server from `frontend/`, then run from `scraper/` with `FRONTEND_TEST_URL` set:
 
 ```bash
-FRONTEND_TEST_URL=http://localhost:4173 node --import tsx --test test/product-detail.test.ts
+FRONTEND_TEST_URL=http://localhost:4173 npm test
 ```
 
 These browser tests mock the API; they do not modify application data.

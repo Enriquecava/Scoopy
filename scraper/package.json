@@ -6,7 +6,9 @@
   },
   "description": "",
   "main": "index.js",
-  "scripts": {},
+  "scripts": {
+    "test": "node --import tsx --test test/*.test.ts"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",
