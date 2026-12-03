@@ -35,6 +35,8 @@ export const DEBUG_LOG_EVENT = {
   SCREENSHOT_SAVED: 'debug.screenshot.saved',
   SCREENSHOT_FAILED: 'debug.screenshot.failed',
   SCREENSHOT_UNAVAILABLE: 'debug.screenshot.unavailable',
+  SCREENSHOT_CLEANUP_COMPLETED: 'debug.screenshot.cleanup_completed',
+  SCREENSHOT_CLEANUP_FAILED: 'debug.screenshot.cleanup_failed',
 } as const;
 
 export function normalizeLogError(error: unknown): Record<string, unknown> {

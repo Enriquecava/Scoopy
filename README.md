@@ -65,7 +65,8 @@ Keep that volume writable by the verifier during initialization.
 Diagnostic screenshots from scraper/verifier failures are written to
 `scraper/tmp/error-screenshots` on the host. Each failed scraper retry is
 captured before its browser context closes; verifier failures, including
-timeouts, are captured before Chromium closes.
+timeouts, are captured before Chromium closes. Images older than seven days
+are removed during scraper runs and verifier requests.
 
 On Linux, `localhost` inside a container is not the host. For PostgreSQL
 running on the Docker host, use `PGHOST=host.docker.internal`: the Compose

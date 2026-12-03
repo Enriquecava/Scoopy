@@ -127,7 +127,11 @@ before the browser context is closed. Verifier failures are saved in the same
 directory, including failures caused by the verification timeout. In Docker
 Compose, both services write to the host folder `scraper/tmp/error-screenshots`;
 locally, they use that folder by default. Set `ERROR_SCREENSHOT_DIR` to change
-the destination. Each retry has its own screenshot.
+the destination. Each retry has its own screenshot. Diagnostic images older
+than seven days are removed during scraper runs and verifier requests.
+The structured `debug.screenshot.saved` log includes `file_names` and
+`failure_error` (`name` and `message`), so the image can be correlated with
+the error in Grafana and then located in the mounted folder.
 
 ## Automatic Execution
 

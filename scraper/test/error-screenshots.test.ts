@@ -3,7 +3,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { captureFailureScreenshots } from '../utils/errorScreenshots';
+import {
+  captureFailureScreenshots,
+  cleanupExpiredErrorScreenshots,
+} from '../utils/errorScreenshots';
 
 test('captures every open page in the configured diagnostic directory', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'scoopy-error-screenshots-'));
@@ -60,4 +63,44 @@ test('returns no screenshot paths when there are no open pages', async () => {
     }),
     [],
   );
+});
+
+test('removes diagnostic screenshots older than seven days only', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'scoopy-error-screenshots-'));
+  const previousDirectory = process.env.ERROR_SCREENSHOT_DIR;
+  process.env.ERROR_SCREENSHOT_DIR = directory;
+  const expiredErrorScreenshot = path.join(
+    directory,
+    'scraper-provider-4-page-1-attempt-1-1700000000000-12345678-1234-1234-1234-123456789abc.png',
+  );
+  const recentErrorScreenshot = path.join(
+    directory,
+    'verifier-provider-4-page-1-1700000000000-12345678-1234-1234-1234-123456789abc.png',
+  );
+  const unrelatedScreenshot = path.join(directory, 'existing-product-screenshot.png');
+
+  try {
+    await Promise.all([
+      fs.writeFile(expiredErrorScreenshot, 'expired'),
+      fs.writeFile(recentErrorScreenshot, 'recent'),
+      fs.writeFile(unrelatedScreenshot, 'unrelated'),
+    ]);
+
+    const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    await fs.utimes(expiredErrorScreenshot, eightDaysAgo, eightDaysAgo);
+    await fs.utimes(unrelatedScreenshot, eightDaysAgo, eightDaysAgo);
+
+    await cleanupExpiredErrorScreenshots();
+
+    await assert.rejects(fs.access(expiredErrorScreenshot));
+    assert.equal(await fs.readFile(recentErrorScreenshot, 'utf8'), 'recent');
+    assert.equal(await fs.readFile(unrelatedScreenshot, 'utf8'), 'unrelated');
+  } finally {
+    if (previousDirectory === undefined) {
+      delete process.env.ERROR_SCREENSHOT_DIR;
+    } else {
+      process.env.ERROR_SCREENSHOT_DIR = previousDirectory;
+    }
+    await fs.rm(directory, { recursive: true, force: true });
+  }
 });

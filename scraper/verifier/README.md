@@ -97,6 +97,10 @@ This creates a screenshot file under `scraper/tmp/screenshot/` and prints its ge
 Failure screenshots are written to `scraper/tmp/error-screenshots/`. In Docker
 Compose this same host folder is mounted into both scraper and verifier services.
 Set `ERROR_SCREENSHOT_DIR` to use a different local or container path.
+Diagnostic screenshots older than seven days are removed during verifier
+requests and scraper runs.
+The `debug.screenshot.saved` log records the screenshot's `file_names` and the
+failure's `failure_error.name` and `failure_error.message`.
 
 ## Common Failures
 

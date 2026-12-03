@@ -18,7 +18,7 @@ import { primorVerifier } from '../verifier/primor';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { captureFailureScreenshots } from '../utils/errorScreenshots';
+import { captureFailureScreenshots, cleanupExpiredErrorScreenshots } from '../utils/errorScreenshots';
 
 const verifie: Record<number, VerifierFn> = {
   [AMAZON_PROVIDER_ID]: amazonVerifier,
@@ -38,7 +38,7 @@ function remainingMs(deadlineAt: number): number {
 async function withDeadline<T>(
   promise: Promise<T>,
   deadlineAt: number,
-  onTimeout?: () => Promise<void>,
+  onTimeout?: (error: Error) => Promise<void>,
 ): Promise<T> {
   let timer: NodeJS.Timeout;
   const deadline = new Promise<never>((_, reject) => {
@@ -49,7 +49,7 @@ async function withDeadline<T>(
         return;
       }
 
-      onTimeout().then(
+      onTimeout(timeoutError).then(
         () => reject(timeoutError),
         (error) => {
           logger.error(
@@ -89,10 +89,12 @@ export async function verifyProductExist(
     throw new Error(`Unsupported provider_id: ${provider_id}`);
   }
 
+  await cleanupExpiredErrorScreenshots();
+
   let browser: Browser | undefined;
   let context: BrowserContext | undefined;
   let failureScreenshotsCaptured = false;
-  const captureVerifierFailure = async (): Promise<void> => {
+  const captureVerifierFailure = async (failureError?: unknown): Promise<void> => {
     if (!context || failureScreenshotsCaptured) {
       return;
     }
@@ -103,6 +105,7 @@ export async function verifyProductExist(
         source: 'verifier',
         providerId: provider_id,
         productId: ssn,
+        failureError,
       });
     } catch (screenshotError) {
       logger.error(
@@ -111,6 +114,7 @@ export async function verifyProductExist(
           source: 'verifier',
           provider_id,
           product_id: ssn,
+          failure_error: failureError === undefined ? undefined : normalizeLogError(failureError),
           error: normalizeLogError(screenshotError),
         },
         'Could not save verifier failure screenshot',
@@ -189,7 +193,7 @@ export async function verifyProductExist(
 
     return fileName;
   } catch (error) {
-    await captureVerifierFailure();
+    await captureVerifierFailure(error);
     logger.error(
       {
         event: VERIFIER_LOG_EVENT.VERIFICATION_FAILED,

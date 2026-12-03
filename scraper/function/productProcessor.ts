@@ -10,7 +10,7 @@ import {AMAZON_PROVIDER_ID,CARREFOUR_PROVIDER_ID, PRIMOR_PROVIDER_ID, DRUNI_PROV
 import { carrefourScraper } from '../providers/carrefour';
 import { elCorteInglesScraper } from '../providers/elCorteIngles';
 import { closeLogger, DEBUG_LOG_EVENT, LOG_EVENT, logger, normalizeLogError } from '../utils/logger';
-import { captureFailureScreenshots } from '../utils/errorScreenshots';
+import { captureFailureScreenshots, cleanupExpiredErrorScreenshots } from '../utils/errorScreenshots';
 
 const headless = process.env.PLAYWRIGHTHEADLESS === 'True' ? true : false;
 const MAX_SCRAPER_RETRIES = 3;
@@ -41,6 +41,8 @@ export async function scrapeAndStoreProductPrice(
     logger.error({ event: LOG_EVENT.UNSUPPORTED_PROVIDER, provider_id, asin }, 'Unsupported provider requested');
     throw new Error(`Unsupported provider_id: ${provider_id}`);
   }
+
+  await cleanupExpiredErrorScreenshots();
   
   const contextConfig = {
     userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
@@ -72,6 +74,7 @@ export async function scrapeAndStoreProductPrice(
           providerId: provider_id,
           productId: asin,
           attempt,
+          failureError: error,
         });
       } catch (screenshotError) {
         logger.error({
@@ -80,6 +83,7 @@ export async function scrapeAndStoreProductPrice(
           provider_id,
           product_id: asin,
           attempt,
+          failure_error: normalizeLogError(error),
           error: normalizeLogError(screenshotError),
         }, 'Could not save scraper failure screenshot');
       }
