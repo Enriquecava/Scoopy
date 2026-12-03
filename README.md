@@ -24,12 +24,11 @@ Each part has its own README with the detailed setup, structure, and behavior of
 
 ## Pull request checks
 
-Every pull request runs three independent checks: **Frontend tests**,
-**Backend tests**, and **Scraper tests**. The scraper check also prepares an
-isolated PostgreSQL database and builds the frontend for its browser tests.
+Every pull request runs two independent checks: **Frontend tests** and
+**Backend tests**.
 
 To prevent merging when a check fails, configure the repository's branch
-protection or ruleset to require all three checks by name.
+protection or ruleset to require both checks by name.
 
 ## Docker and Cloudflare Tunnel
 
