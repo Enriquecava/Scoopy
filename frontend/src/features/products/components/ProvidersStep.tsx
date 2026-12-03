@@ -50,7 +50,7 @@ export function ProvidersStep({ providersStep }: ProvidersStepProps) {
                 id={`provider-select-${row.id}`}
                 value={row.providerId ?? ''}
                 onChange={(event) => updateRowProvider(row.id, Number(event.target.value))}
-                className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500/50"
+                className="scoopy-field mt-1 w-full px-3 py-2 text-sm"
               >
                 <option value="" disabled>
                   {t('products.addProduct.providerPlaceholder')}
@@ -73,7 +73,7 @@ export function ProvidersStep({ providersStep }: ProvidersStepProps) {
                 value={row.ssn}
                 onChange={(event) => updateRowSsn(row.id, event.target.value)}
                 placeholder={t('products.addProduct.ssnPlaceholder')}
-                className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-cyan-500/50"
+                className="scoopy-field mt-1 w-full px-3 py-2 text-sm placeholder:text-slate-500"
               />
             </div>
 
@@ -82,7 +82,7 @@ export function ProvidersStep({ providersStep }: ProvidersStepProps) {
                 type="button"
                 onClick={() => removeRow(row.id)}
                 aria-label={t('products.addProduct.removeProvider')}
-                className="mt-6 rounded-xl border border-white/10 px-2 py-2 text-sm text-slate-400 transition hover:bg-white/5"
+                className="scoopy-secondary-button mt-6 px-2 py-2 text-sm"
               >
                 ×
               </button>
@@ -95,7 +95,7 @@ export function ProvidersStep({ providersStep }: ProvidersStepProps) {
         type="button"
         onClick={addRow}
         disabled={rows.length >= providers.length}
-        className="w-full rounded-xl border border-dashed border-white/10 px-4 py-2 text-sm text-slate-300 transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+        className="scoopy-secondary-button w-full border-dashed px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
       >
         {t('products.addProduct.addProvider')}
       </button>

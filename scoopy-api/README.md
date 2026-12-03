@@ -233,20 +233,36 @@ Defined in `config/routes.rb`:
 
 ### GET /products
 
-Returns product list with minimal shape:
+Returns one page of products with their category and brand:
 
 ```json
-[
-  {
-    "id": "6557acf5-4087-4e67-afe5-6ec343ba4ad4",
-    "name": "prueba1"
+{
+  "products": [
+    {
+      "id": "6557acf5-4087-4e67-afe5-6ec343ba4ad4",
+      "name": "prueba1",
+      "brand": { "id": 2, "name": "Marca" },
+      "category": { "id": 4, "name": "Higiene" }
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "per_page": 24,
+    "total_count": 1,
+    "total_pages": 1
   }
-]
+}
 ```
 
 Supported query params:
 
-- `filter` only
+- `filter`: case-insensitive partial match against product name
+- `category_id`: filter by category
+- `brand_id`: filter by brand
+- `page`: 1-based page number (default `1`)
+- `per_page`: page size (default `24`, maximum `100`)
+
+Products are returned in case-insensitive alphabetical order, with the product ID as a stable tiebreaker. The pagination object reports the current page, page size, total matching products, and total pages.
 
 Search behavior:
 
@@ -256,17 +272,23 @@ Search behavior:
 
 Example:
 
-- `GET /products?filter=nutella`
+- `GET /products?filter=gel&category_id=4&page=1&per_page=24`
 
 Unsupported params behavior:
 
-- Any query key different from `filter` returns `400 Bad Request` with:
+- Any query key outside the supported list returns `400 Bad Request` with:
 
 ```json
 {
   "error": "unsupported parameter"
 }
 ```
+
+Invalid page sizes, page numbers, category IDs, or brand IDs return `400 Bad Request`.
+
+### GET /categories
+
+Returns the category catalog ordered by name. Each category includes `id`, `name`, and `product_count`.
 
 ### GET /products/:id
 
@@ -392,7 +414,7 @@ curl -X GET http://localhost:3000/products \
 Search products:
 
 ```bash
-curl -X GET "http://localhost:3000/products?filter=gel" \
+curl -X GET "http://localhost:3000/products?filter=gel&page=1&per_page=24" \
   -H "Authorization: Bearer $TOKEN"
 ```
 

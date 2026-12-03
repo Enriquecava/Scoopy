@@ -39,11 +39,12 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     body = response.parsed_body
-    assert_not_empty body
+    assert_not_empty body.fetch("products")
 
-    product_payload = body.find { |item| item["id"] == product.id }
+    product_payload = body.fetch("products").find { |item| item["id"] == product.id }
     assert_not_nil product_payload
     assert_equal product.name, product_payload.fetch("name")
+    assert_equal Product.count, body.dig("pagination", "total_count")
   end
 
   test "should filter products by partial name match" do
@@ -53,7 +54,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     get products_url, params: { filter: "asd" }, headers: @auth_headers
 
     assert_response :success
-    product_names = response.parsed_body.map { |product_payload| product_payload["name"] }
+    product_names = response.parsed_body.fetch("products").map { |product_payload| product_payload["name"] }
     assert_includes product_names, matching_product.name
     assert product_names.all? { |name| name.downcase.include?("asd") }
   end
@@ -64,8 +65,63 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     get products_url, params: { filter: "asd" }, headers: @auth_headers
 
     assert_response :success
-    product_names = response.parsed_body.map { |product_payload| product_payload["name"] }
+    product_names = response.parsed_body.fetch("products").map { |product_payload| product_payload["name"] }
     assert_includes product_names, matching_product.name
+  end
+
+  test "should filter and paginate products by category and brand" do
+    category = Category.create!(name: "Category filter test")
+    brand = Brand.create!(name: "Brand filter test")
+    matching_product = Product.create!(name: "Filtered product", category: category, brand: brand)
+    Product.create!(name: "Other product", category: category)
+    Product.create!(name: "Different category product", brand: brand)
+
+    get products_url, params: { category_id: category.id, brand_id: brand.id, page: 1, per_page: 1 }, headers: @auth_headers
+
+    assert_response :success
+    body = response.parsed_body
+    assert_equal [ matching_product.id ], body.fetch("products").map { |item| item.fetch("id") }
+    assert_equal 1, body.dig("pagination", "total_count")
+    assert_equal 1, body.dig("pagination", "total_pages")
+    assert_equal 1, body.dig("pagination", "page")
+  end
+
+  test "should return alphabetically ordered pages with pagination metadata" do
+    category = Category.create!(name: "Alphabetical pagination category")
+    %w[Cherry Apricot Banana].each do |name|
+      Product.create!(name: name, category: category)
+    end
+
+    get products_url, params: { category_id: category.id, page: 2, per_page: 2 }, headers: @auth_headers
+
+    assert_response :success
+    body = response.parsed_body
+    assert_equal [ "Cherry" ], body.fetch("products").map { |item| item.fetch("name") }
+    assert_equal 3, body.dig("pagination", "total_count")
+    assert_equal 2, body.dig("pagination", "total_pages")
+    assert_equal 2, body.dig("pagination", "page")
+  end
+
+  test "should return an empty page beyond the last product page" do
+    get products_url, params: { page: 999, per_page: 10 }, headers: @auth_headers
+
+    assert_response :success
+    assert_empty response.parsed_body.fetch("products")
+    assert_equal Product.count, response.parsed_body.dig("pagination", "total_count")
+  end
+
+  test "should reject invalid pagination and filter parameters" do
+    [
+      { page: 0 },
+      { per_page: 101 },
+      { category_id: "invalid" },
+      { brand_id: -1 }
+    ].each do |params|
+      get products_url, params: params, headers: @auth_headers
+
+      assert_response :bad_request
+      assert_equal "invalid pagination or filter parameters", response.parsed_body.fetch("error")
+    end
   end
 
   test "should return error for unsupported query params" do

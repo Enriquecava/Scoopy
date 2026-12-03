@@ -16,7 +16,7 @@ export function AddProductButton({ onProductCreated }: AddProductButtonProps) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded-xl bg-cyan-500/90 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-cyan-400"
+        className="scoopy-primary-button px-4 py-2 text-sm"
       >
         <Plus className="h-4 w-4" />
         {t('products.addProduct.button')}

@@ -13,7 +13,7 @@ type Product = {
   providers_products?: Listing[]
 }
 type LegacyRecord = { id: number; provider_id: number; provider_name: string | null; providers_product_id: number | null; created_at: string; price?: string; currency?: string; status?: string }
-const inputClass = 'rounded-lg border border-white/10 bg-slate-950 px-2 py-1 text-slate-100'
+const inputClass = 'scoopy-field px-2 py-1 text-slate-100'
 
 export function ProductEnrichment({ product, onChanged }: { product: Product; onChanged: () => void }) {
   const { t } = useTranslation()
@@ -105,7 +105,7 @@ export function ProductEnrichment({ product, onChanged }: { product: Product; on
       }}>
         <label>{t('products.enrichment.brand')}<select className={`ml-2 ${inputClass}`} value={brand} onChange={(event) => setBrand(event.target.value)}><option value="">—</option>{brands.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label>{t('products.enrichment.category')}<select className={`ml-2 ${inputClass}`} value={category} onChange={(event) => setCategory(event.target.value)}><option value="">—</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        <button disabled={busy} className={inputClass}>{t('products.enrichment.save')}</button>
+        <button disabled={busy} className="scoopy-primary-button px-3 py-2 text-xs">{t('products.enrichment.save')}</button>
       </form>
 
       <p className="text-slate-400">{t('products.enrichment.presentationEditHint')}</p>
@@ -113,8 +113,8 @@ export function ProductEnrichment({ product, onChanged }: { product: Product; on
         <label>{t('products.enrichment.presentation')}<select className={`ml-2 ${inputClass}`} value={presentationId} onChange={(event) => selectPresentation(event.target.value)}><option value="">{t('products.enrichment.newPresentation')}</option>{product.presentations.map((item) => <option key={item.id} value={item.id}>{item.unit && item.unit_measure ? `${item.unit.value} ${item.unit_measure.name}` : t('products.enrichment.unknown')}</option>)}</select></label>
         <label>{t('products.enrichment.quantity')}<input className={`ml-2 w-24 ${inputClass}`} type="number" min="0.0001" step="0.0001" value={value} onChange={(event) => setValue(event.target.value)} /></label>
         <label>{t('products.enrichment.measure')}<select className={`ml-2 ${inputClass}`} value={measure} onChange={(event) => setMeasure(event.target.value)}><option value="">—</option>{measures.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        <button disabled={busy} className={inputClass}>{t('products.enrichment.save')}</button>
-        {presentationId ? <button type="button" disabled={busy} className={inputClass} onClick={() => {
+        <button disabled={busy} className="scoopy-primary-button px-3 py-2 text-xs">{t('products.enrichment.save')}</button>
+        {presentationId ? <button type="button" disabled={busy} className="scoopy-secondary-button px-3 py-2 text-xs" onClick={() => {
           if (window.confirm(t('products.enrichment.deleteConfirm'))) void run(() => apiClient.delete(`/products/${product.id}/presentations/${presentationId}`))
         }}>{t('products.enrichment.delete')}</button> : null}
       </form>
@@ -139,7 +139,7 @@ export function ProductEnrichment({ product, onChanged }: { product: Product; on
         <label>{t('products.detail.provider')}<select required className={`ml-2 ${inputClass}`} value={provider} onChange={(event) => setProvider(event.target.value)}><option value="">—</option>{providers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label>SSN<input required className={`ml-2 ${inputClass}`} value={ssn} onChange={(event) => setSsn(event.target.value)} /></label>
         <label>{t('products.enrichment.presentation')}<select required={product.presentations.length > 0} className={`ml-2 ${inputClass}`} value={selectedListingPresentation} onChange={(event) => setListingPresentation(event.target.value)}>{product.presentations.length === 0 ? <option value="">{t('products.enrichment.unknown')}</option> : null}{product.presentations.map((item) => <option key={item.id} value={item.id}>{item.unit && item.unit_measure ? `${item.unit.value} ${item.unit_measure.name}` : t('products.enrichment.unknown')}</option>)}</select></label>
-        <button disabled={busy} className={inputClass}>{t('products.enrichment.addListing')}</button>
+        <button disabled={busy} className="scoopy-primary-button px-3 py-2 text-xs">{t('products.enrichment.addListing')}</button>
       </form>
 
       {legacy.length > 0 ? <div className="space-y-2">
