@@ -1,4 +1,4 @@
-import { logger, VERIFIER_LOG_EVENT } from '../utils/logger';
+import { DEBUG_LOG_EVENT, logger, normalizeLogError, VERIFIER_LOG_EVENT } from '../utils/logger';
 import {
   AMAZON_PROVIDER_ID,
   CARREFOUR_PROVIDER_ID,
@@ -7,7 +7,7 @@ import {
   PRIMOR_PROVIDER_ID,
 } from '../utils/providers';
 import { chromium } from '@playwright/test';
-import type { Browser } from '@playwright/test';
+import type { Browser, BrowserContext } from '@playwright/test';
 import { VerifierFn } from '../utils/types';
 import { getProviderUrl } from './postgres';
 import { amazonVerifier } from '../verifier/amazon';
@@ -18,6 +18,7 @@ import { primorVerifier } from '../verifier/primor';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { captureFailureScreenshots, cleanupExpiredErrorScreenshots } from '../utils/errorScreenshots';
 
 const verifie: Record<number, VerifierFn> = {
   [AMAZON_PROVIDER_ID]: amazonVerifier,
@@ -33,14 +34,31 @@ function remainingMs(deadlineAt: number): number {
   return Math.max(0, deadlineAt - Date.now());
 }
 
-// Forces the browser closed when the deadline hits, so a hung launch/page/selector
-// wait doesn't keep an orphaned Chromium process running after the caller gave up.
-async function withDeadline<T>(promise: Promise<T>, deadlineAt: number, browser?: Browser): Promise<T> {
+// Reject on deadline so the caller can capture the current page before closing Chromium.
+async function withDeadline<T>(
+  promise: Promise<T>,
+  deadlineAt: number,
+  onTimeout?: (error: Error) => Promise<void>,
+): Promise<T> {
   let timer: NodeJS.Timeout;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      const closeBrowser = browser ? browser.close().catch(() => undefined) : Promise.resolve();
-      closeBrowser.finally(() => reject(new Error('Verification timed out')));
+      const timeoutError = new Error('Verification timed out');
+      if (!onTimeout) {
+        reject(timeoutError);
+        return;
+      }
+
+      onTimeout(timeoutError).then(
+        () => reject(timeoutError),
+        (error) => {
+          logger.error(
+            { event: DEBUG_LOG_EVENT.SCREENSHOT_FAILED, error: normalizeLogError(error) },
+            'Could not capture verifier page before timeout',
+          );
+          reject(timeoutError);
+        },
+      );
     }, remainingMs(deadlineAt));
   });
 
@@ -71,7 +89,38 @@ export async function verifyProductExist(
     throw new Error(`Unsupported provider_id: ${provider_id}`);
   }
 
+  await cleanupExpiredErrorScreenshots();
+
   let browser: Browser | undefined;
+  let context: BrowserContext | undefined;
+  let failureScreenshotsCaptured = false;
+  const captureVerifierFailure = async (failureError?: unknown): Promise<void> => {
+    if (!context || failureScreenshotsCaptured) {
+      return;
+    }
+
+    failureScreenshotsCaptured = true;
+    try {
+      await captureFailureScreenshots(context, {
+        source: 'verifier',
+        providerId: provider_id,
+        productId: ssn,
+        failureError,
+      });
+    } catch (screenshotError) {
+      logger.error(
+        {
+          event: DEBUG_LOG_EVENT.SCREENSHOT_FAILED,
+          source: 'verifier',
+          provider_id,
+          product_id: ssn,
+          failure_error: failureError === undefined ? undefined : normalizeLogError(failureError),
+          error: normalizeLogError(screenshotError),
+        },
+        'Could not save verifier failure screenshot',
+      );
+    }
+  };
   const deadlineAt = Date.now() + VERIFIER_TIMEOUT_MS;
   try {
     browser = await withDeadline(
@@ -86,7 +135,7 @@ export async function verifyProductExist(
       deadlineAt,
     );
 
-    const context = await withDeadline(
+    context = await withDeadline(
       browser.newContext({
         userAgent:
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
@@ -97,7 +146,6 @@ export async function verifyProductExist(
         },
       }),
       deadlineAt,
-      browser,
     );
     await context.addInitScript(() => {
       Object.defineProperty(navigator, 'webdriver', {
@@ -107,7 +155,7 @@ export async function verifyProductExist(
 
     let url: string | null = null;
     try {
-      url = await withDeadline(getProviderUrl(provider_id), deadlineAt, browser);
+      url = await withDeadline(getProviderUrl(provider_id), deadlineAt);
     } catch (error) {
       logger.error(
         {
@@ -121,7 +169,11 @@ export async function verifyProductExist(
       throw error;
     }
 
-    const result = await withDeadline(verifier({ context, productId: ssn, url }), deadlineAt, browser);
+    const result = await withDeadline(
+      verifier({ context, productId: ssn, url }),
+      deadlineAt,
+      captureVerifierFailure,
+    );
 
     // SCREENSHOT_DIR lets the containerized verifier server write to a path
     // shared (via a Docker volume) with the Rails API that serves the file.
@@ -141,6 +193,7 @@ export async function verifyProductExist(
 
     return fileName;
   } catch (error) {
+    await captureVerifierFailure(error);
     logger.error(
       {
         event: VERIFIER_LOG_EVENT.VERIFICATION_FAILED,

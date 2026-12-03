@@ -80,6 +80,9 @@ services:
       SCRAPER_BATCH_DELAY_MS: ${SCRAPER_BATCH_DELAY_MS:-3000}
       SCRAPER_BATCH_INTERVAL_SECONDS: ${SCRAPER_BATCH_INTERVAL_SECONDS:-14400}
       PLAYWRIGHTHEADLESS: ${PLAYWRIGHTHEADLESS:-True}
+      ERROR_SCREENSHOT_DIR: /app/tmp/error-screenshots
+    volumes:
+      - ../scraper/tmp/error-screenshots:/app/tmp/error-screenshots
 
   # Runs scraper/function/verifier.ts as an HTTP service so the API can request
   # product verification screenshots without needing Node.js in its own image.
@@ -109,8 +112,10 @@ services:
       VERIFIER_PORT: 4000
       VERIFIER_TIMEOUT_MS: ${VERIFIER_TIMEOUT_MS:-25000}
       SCREENSHOT_DIR: /app/tmp/screenshot
+      ERROR_SCREENSHOT_DIR: /app/tmp/error-screenshots
     volumes:
       - screenshots:/app/tmp/screenshot
+      - ../scraper/tmp/error-screenshots:/app/tmp/error-screenshots
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

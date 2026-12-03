@@ -76,6 +76,7 @@ Optional environment variables:
 
 - `PLAYWRIGHTHEADLESS`
 - `SCRAPER_LOG_FILE`
+- `ERROR_SCREENSHOT_DIR` (defaults to `scraper/tmp/error-screenshots` when run from the repository root, or `tmp/error-screenshots` when run from `scraper/`)
 
 ## Manual Execution
 
@@ -120,6 +121,17 @@ FRONTEND_TEST_URL=http://localhost:4173 node --import tsx --test test/product-de
 These browser tests mock the API; they do not modify application data.
 
 If you want browser windows visible while debugging, leave `PLAYWRIGHTHEADLESS` unset or set it to any value other than `True`.
+
+When a scraper attempt fails, the open browser pages are saved as PNG files
+before the browser context is closed. Verifier failures are saved in the same
+directory, including failures caused by the verification timeout. In Docker
+Compose, both services write to the host folder `scraper/tmp/error-screenshots`;
+locally, they use that folder by default. Set `ERROR_SCREENSHOT_DIR` to change
+the destination. Each retry has its own screenshot. Diagnostic images older
+than seven days are removed during scraper runs and verifier requests.
+The structured `debug.screenshot.saved` log includes `file_names` and
+`failure_error` (`name` and `message`), so the image can be correlated with
+the error in Grafana and then located in the mounted folder.
 
 ## Automatic Execution
 
