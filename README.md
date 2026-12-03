@@ -22,6 +22,14 @@ Scoopy is split into three main parts:
 
 Each part has its own README with the detailed setup, structure, and behavior of that subproject.
 
+## Pull request checks
+
+Every pull request runs two independent checks: **Frontend tests** and
+**Backend tests**.
+
+To prevent merging when a check fails, configure the repository's branch
+protection or ruleset to require both checks by name.
+
 ## Docker and Cloudflare Tunnel
 
 The root `docker-compose.yml` runs the API, frontend, scraper and verifier.
