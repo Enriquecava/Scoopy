@@ -59,9 +59,9 @@ jobs:
           ruby-version: '4.0.5'
           bundler-cache: true
           working-directory: scoopy-api
-      - run: bin/rails db:prepare
+      - run: bundle exec rails db:prepare
         working-directory: scoopy-api
-      - run: bin/rails test
+      - run: bundle exec rails test
         working-directory: scoopy-api
 
   scraper-tests:
@@ -102,7 +102,7 @@ jobs:
           ruby-version: '4.0.5'
           bundler-cache: true
           working-directory: scoopy-api
-      - run: bin/rails db:prepare
+      - run: bundle exec rails db:prepare
         working-directory: scoopy-api
       - run: npm ci
         working-directory: scraper
