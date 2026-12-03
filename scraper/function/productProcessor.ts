@@ -67,13 +67,15 @@ export async function scrapeAndStoreProductPrice(
       return price;
     } catch (error) {
       lastError = error;
-      const screenshotFile = await captureFailureScreenshot({
-        context,
-        kind: 'scraper',
-        providerId: provider_id,
-        productId: asin,
-        attempt,
-      });
+      const screenshotFile = attempt === MAX_SCRAPER_RETRIES
+        ? await captureFailureScreenshot({
+            context,
+            kind: 'scraper',
+            providerId: provider_id,
+            productId: asin,
+            attempt,
+          })
+        : undefined;
       logger.warn({
         event: LOG_EVENT.PROVIDER_SCRAPE_FAILED,
         asin,

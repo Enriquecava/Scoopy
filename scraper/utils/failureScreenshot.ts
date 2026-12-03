@@ -4,7 +4,38 @@ import path from 'node:path';
 import type { BrowserContext } from '@playwright/test';
 import { LOG_EVENT, VERIFIER_LOG_EVENT, logger, normalizeLogError } from './logger';
 
-const SCREENSHOT_TIMEOUT_MS = Number(process.env.SCREENSHOT_TIMEOUT_MS ?? 3000);
+export function parsePositiveTimeoutMs(
+  variableName: string,
+  fallback: number,
+  event: string,
+): number {
+  const rawValue = process.env[variableName];
+  if (rawValue === undefined) {
+    return fallback;
+  }
+
+  const parsedValue = Number(rawValue);
+  if (Number.isFinite(parsedValue) && parsedValue > 0) {
+    return parsedValue;
+  }
+
+  logger.warn(
+    {
+      event,
+      variable: variableName,
+      value: rawValue,
+      fallback,
+    },
+    'Invalid timeout configuration; using the fallback value',
+  );
+  return fallback;
+}
+
+const SCREENSHOT_TIMEOUT_MS = parsePositiveTimeoutMs(
+  'SCREENSHOT_TIMEOUT_MS',
+  2000,
+  LOG_EVENT.INVALID_TIMEOUT_CONFIG,
+);
 
 type FailureScreenshotInput = {
   context: BrowserContext;

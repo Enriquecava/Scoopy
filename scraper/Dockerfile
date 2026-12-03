@@ -51,6 +51,7 @@ COPY --from=build /app/dist ./dist
 COPY docker/run-batch.sh ./docker/run-batch.sh
 COPY docker/with-xvfb.sh ./docker/with-xvfb.sh
 COPY docker/start-verifier.sh ./docker/start-verifier.sh
-RUN chmod +x ./docker/run-batch.sh ./docker/with-xvfb.sh ./docker/start-verifier.sh
+COPY docker/init-screenshots.sh ./docker/init-screenshots.sh
+RUN chmod +x ./docker/run-batch.sh ./docker/with-xvfb.sh ./docker/start-verifier.sh ./docker/init-screenshots.sh
 
 CMD ["./docker/run-batch.sh"]

@@ -58,9 +58,9 @@ scraper before upgrading the database, back up the database, and deploy the
 API and scraper together; startup ordering cannot stop an old container that
 is already running. See [product model migration](docs/product-model-design.md)
 for the irreversible migration and legacy data behavior.
-The verifier initializes the shared screenshot volume for the API's
-unprivileged UID/GID 1000 so Rails can read and remove expired screenshots.
-Keep that volume writable by the verifier during initialization.
+The scraper and verifier both run an idempotent initialization script for the
+shared screenshot volume, using the API's unprivileged UID/GID 1000 so Rails
+can read and remove expired screenshots regardless of container startup order.
 
 On Linux, `localhost` inside a container is not the host. For PostgreSQL
 running on the Docker host, use `PGHOST=host.docker.internal`: the Compose
@@ -109,14 +109,16 @@ flowchart LR
 
 `docker compose up -d --build` above is the recommended deployment path. The
 following commands reproduce the runtime setup manually and assume that the
-`scoopy-api:latest`, `scoopy-scraper:latest`, and `scoopy-frontend:latest` images
-have already been built. Start the verifier before the API so it initializes
-the shared screenshot volume with the UID/GID expected by Rails.
+`scoopy-api:latest` and `scoopy-scraper:latest` images have already been built.
+The frontend is rebuilt below because `VITE_API_URL` must be embedded during
+its build. Start the verifier before the API, then start the scraper after the
+API is healthy.
 
 ```bash
 cd ../Scoopy
 source .env
-docker network create scoopy_backend 2>/dev/null || true
+docker network inspect scoopy_backend >/dev/null 2>&1 ||
+  docker network create scoopy_backend
 docker volume create scoopy_screenshots
 docker volume create scoopy_scraper_logs
 ```
@@ -133,9 +135,9 @@ docker run -d \
   -e PGUSER="$PGUSER" \
   -e PGPASSWORD="$PGPASSWORD" \
   -e PGDATABASE="$PGDATABASE" \
-  -e VERIFIER_TIMEOUT_MS="${VERIFIER_TIMEOUT_MS:-25000}" \
+  -e VERIFIER_TIMEOUT_MS="${VERIFIER_TIMEOUT_MS:-22000}" \
   -e SCREENSHOT_DIR=/app/tmp/screenshot \
-  -e SCREENSHOT_TIMEOUT_MS="${SCREENSHOT_TIMEOUT_MS:-3000}" \
+  -e SCREENSHOT_TIMEOUT_MS="${SCREENSHOT_TIMEOUT_MS:-2000}" \
   -v scoopy_screenshots:/app/tmp/screenshot \
   -v scoopy_scraper_logs:/app/logs \
   scoopy-scraper:latest \
@@ -179,7 +181,7 @@ docker run -d \
   -e PGPASSWORD="$PGPASSWORD" \
   -e PGDATABASE="$PGDATABASE" \
   -e SCREENSHOT_DIR=/app/tmp/screenshot \
-  -e SCREENSHOT_TIMEOUT_MS="${SCREENSHOT_TIMEOUT_MS:-3000}" \
+  -e SCREENSHOT_TIMEOUT_MS="${SCREENSHOT_TIMEOUT_MS:-2000}" \
   -v scoopy_screenshots:/app/tmp/screenshot \
   -v scoopy_scraper_logs:/app/logs \
   scoopy-scraper:latest

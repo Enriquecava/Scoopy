@@ -21,6 +21,7 @@ export const LOG_EVENT = {
   FAILURE_SCREENSHOT_SAVED: 'scraper.failure_screenshot.saved',
   FAILURE_SCREENSHOT_FAILED: 'scraper.failure_screenshot.failed',
   BROWSER_CONTEXT_CLOSE_FAILED: 'scraper.browser.context_close_failed',
+  INVALID_TIMEOUT_CONFIG: 'scraper.configuration.invalid_timeout',
 } as const;
 
 export const VERIFIER_LOG_EVENT = {
@@ -35,6 +36,8 @@ export const VERIFIER_LOG_EVENT = {
   FAILURE_SCREENSHOT_SAVED: 'verifier.failure_screenshot.saved',
   FAILURE_SCREENSHOT_FAILED: 'verifier.failure_screenshot.failed',
   BROWSER_CLOSE_FAILED: 'verifier.browser.close_failed',
+  BROWSER_CLOSE_TIMED_OUT: 'verifier.browser.close_timed_out',
+  INVALID_TIMEOUT_CONFIG: 'verifier.configuration.invalid_timeout',
 } as const;
 
 export function normalizeLogError(error: unknown): Record<string, unknown> {

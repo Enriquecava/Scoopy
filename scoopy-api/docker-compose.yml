@@ -81,7 +81,7 @@ services:
       SCRAPER_BATCH_INTERVAL_SECONDS: ${SCRAPER_BATCH_INTERVAL_SECONDS:-14400}
       PLAYWRIGHTHEADLESS: ${PLAYWRIGHTHEADLESS:-True}
       SCREENSHOT_DIR: /app/tmp/screenshot
-      SCREENSHOT_TIMEOUT_MS: ${SCREENSHOT_TIMEOUT_MS:-3000}
+      SCREENSHOT_TIMEOUT_MS: ${SCREENSHOT_TIMEOUT_MS:-2000}
     volumes:
       - screenshots:/app/tmp/screenshot
 
@@ -111,9 +111,9 @@ services:
       PGPASSWORD: ${PGPASSWORD:?Set PGPASSWORD in the Scoopy .env file}
       PGDATABASE: ${PGDATABASE:?Set PGDATABASE in the Scoopy .env file}
       VERIFIER_PORT: 4000
-      VERIFIER_TIMEOUT_MS: ${VERIFIER_TIMEOUT_MS:-25000}
+      VERIFIER_TIMEOUT_MS: ${VERIFIER_TIMEOUT_MS:-22000}
       SCREENSHOT_DIR: /app/tmp/screenshot
-      SCREENSHOT_TIMEOUT_MS: ${SCREENSHOT_TIMEOUT_MS:-3000}
+      SCREENSHOT_TIMEOUT_MS: ${SCREENSHOT_TIMEOUT_MS:-2000}
     volumes:
       - screenshots:/app/tmp/screenshot
     extra_hosts:

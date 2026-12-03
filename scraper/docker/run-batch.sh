@@ -3,6 +3,8 @@
 # This is the "internal cron" for the scraper container.
 set -e
 
+. ./docker/init-screenshots.sh
+
 INTERVAL="${SCRAPER_BATCH_INTERVAL_SECONDS:-14400}"
 
 while true; do

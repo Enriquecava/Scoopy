@@ -18,7 +18,11 @@ import { primorVerifier } from '../verifier/primor';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { captureFailureScreenshot, ensureScreenshotDirectory } from '../utils/failureScreenshot';
+import {
+  captureFailureScreenshot,
+  ensureScreenshotDirectory,
+  parsePositiveTimeoutMs,
+} from '../utils/failureScreenshot';
 
 const verifie: Record<number, VerifierFn> = {
   [AMAZON_PROVIDER_ID]: amazonVerifier,
@@ -28,25 +32,31 @@ const verifie: Record<number, VerifierFn> = {
   [PRIMOR_PROVIDER_ID]: primorVerifier,
 };
 
-const VERIFIER_TIMEOUT_MS = Number(process.env.VERIFIER_TIMEOUT_MS ?? 25000);
+const VERIFIER_TIMEOUT_MS = parsePositiveTimeoutMs(
+  'VERIFIER_TIMEOUT_MS',
+  22000,
+  VERIFIER_LOG_EVENT.INVALID_TIMEOUT_CONFIG,
+);
+const BROWSER_CLOSE_TIMEOUT_MS = 1000;
 
 function remainingMs(deadlineAt: number): number {
   return Math.max(0, deadlineAt - Date.now());
 }
 
-// Forces the browser closed when the deadline hits, so a hung launch/page/selector
-// wait doesn't keep an orphaned Chromium process running after the caller gave up.
 async function withDeadline<T>(
   promise: Promise<T>,
   deadlineAt: number,
-  browser?: Browser,
   onTimeout?: () => Promise<void>,
 ): Promise<T> {
-  let timer: NodeJS.Timeout;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      const capture = onTimeout ? onTimeout() : Promise.resolve();
-      capture
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      const cleanup = onTimeout ? onTimeout() : Promise.resolve();
+      cleanup
         .catch((error) => {
           logger.error(
             {
@@ -56,28 +66,28 @@ async function withDeadline<T>(
             'Failed to capture verifier timeout screenshot',
           );
         })
-        .finally(() => {
-          const closeBrowser = browser
-            ? browser.close().catch((error) => {
-                logger.warn(
-                  {
-                    event: VERIFIER_LOG_EVENT.BROWSER_CLOSE_FAILED,
-                    error: normalizeLogError(error),
-                  },
-                  'Failed to close verifier browser after timeout',
-                );
-              })
-            : Promise.resolve();
-        closeBrowser.finally(() => reject(new Error('Verification timed out')));
-        });
+        .finally(() => reject(new Error('Verification timed out')));
     }, remainingMs(deadlineAt));
-  });
 
-  try {
-    return await Promise.race([promise, deadline]);
-  } finally {
-    clearTimeout(timer!);
-  }
+    promise.then(
+      (value) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }
 
 export async function verifyProductExist(
@@ -103,17 +113,63 @@ export async function verifyProductExist(
   let browser: Browser | undefined;
   let context: BrowserContext | undefined;
   let failureScreenshotAttempted = false;
+  let failureScreenshotFile: string | undefined;
+  let browserClosePromise: Promise<void> | undefined;
   const deadlineAt = Date.now() + VERIFIER_TIMEOUT_MS;
+
+  const startBrowserClose = (): Promise<void> => {
+    if (!browser) {
+      return Promise.resolve();
+    }
+
+    browserClosePromise ??= browser.close().catch((error) => {
+      logger.warn(
+        {
+          event: VERIFIER_LOG_EVENT.BROWSER_CLOSE_FAILED,
+          provider_id,
+          ssn,
+          error: normalizeLogError(error),
+        },
+        'Failed to close verifier browser',
+      );
+    });
+    return browserClosePromise;
+  };
+
+  const closeBrowserWithinBudget = async (): Promise<void> => {
+    let timeout: NodeJS.Timeout;
+    const closed = await Promise.race([
+      startBrowserClose().then(() => true),
+      new Promise<boolean>((resolve) => {
+        timeout = setTimeout(() => resolve(false), BROWSER_CLOSE_TIMEOUT_MS);
+      }),
+    ]);
+    clearTimeout(timeout!);
+
+    if (!closed) {
+      logger.warn(
+        {
+          event: VERIFIER_LOG_EVENT.BROWSER_CLOSE_TIMED_OUT,
+          provider_id,
+          ssn,
+          timeout_ms: BROWSER_CLOSE_TIMEOUT_MS,
+        },
+        'Verifier browser did not close within its time budget',
+      );
+    }
+  };
+
   const captureOnTimeout = async (): Promise<void> => {
     failureScreenshotAttempted = true;
     if (context) {
-      await captureFailureScreenshot({
+      failureScreenshotFile = await captureFailureScreenshot({
         context,
         kind: 'verifier',
         providerId: provider_id,
         productId: ssn,
       });
     }
+    await closeBrowserWithinBudget();
   };
 
   try {
@@ -140,8 +196,6 @@ export async function verifyProductExist(
         },
       }),
       deadlineAt,
-      browser,
-      captureOnTimeout,
     );
     await context.addInitScript(() => {
       Object.defineProperty(navigator, 'webdriver', {
@@ -151,7 +205,7 @@ export async function verifyProductExist(
 
     let url: string | null = null;
     try {
-      url = await withDeadline(getProviderUrl(provider_id), deadlineAt, browser, captureOnTimeout);
+      url = await withDeadline(getProviderUrl(provider_id), deadlineAt, captureOnTimeout);
     } catch (error) {
       logger.error(
         {
@@ -168,7 +222,6 @@ export async function verifyProductExist(
     const result = await withDeadline(
       verifier({ context, productId: ssn, url }),
       deadlineAt,
-      browser,
       captureOnTimeout,
     );
 
@@ -182,40 +235,28 @@ export async function verifyProductExist(
 
     return fileName;
   } catch (error) {
-    const screenshotFile = !failureScreenshotAttempted && context
-      ? await captureFailureScreenshot({
-          context,
-          kind: 'verifier',
-          providerId: provider_id,
-          productId: ssn,
-        })
-      : undefined;
+    if (!failureScreenshotAttempted && context) {
+      failureScreenshotFile = await captureFailureScreenshot({
+        context,
+        kind: 'verifier',
+        providerId: provider_id,
+        productId: ssn,
+      });
+    }
     logger.error(
       {
         event: VERIFIER_LOG_EVENT.VERIFICATION_FAILED,
         provider_id,
         ssn,
-        screenshot_file: screenshotFile,
+        screenshot_file: failureScreenshotFile,
         error: normalizeLogError(error),
       },
       'Verification failed',
     );
     throw error;
   } finally {
-    if (browser) {
-      try {
-        await browser.close();
-      } catch (error) {
-        logger.warn(
-          {
-            event: VERIFIER_LOG_EVENT.BROWSER_CLOSE_FAILED,
-            provider_id,
-            ssn,
-            error: normalizeLogError(error),
-          },
-          'Failed to close verifier browser',
-        );
-      }
+    if (browser && !browserClosePromise) {
+      await closeBrowserWithinBudget();
     }
   }
 }

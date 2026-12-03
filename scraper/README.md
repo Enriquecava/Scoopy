@@ -126,10 +126,11 @@ If you want browser windows visible while debugging, leave `PLAYWRIGHTHEADLESS` 
 
 ## Failure Screenshots
 
-When a provider scrape attempt fails, the scraper takes a screenshot of the
-last open Playwright page before closing its browser context. The verifier does
-the same for verification errors and timeouts. Capturing a screenshot is
-best-effort: it never replaces the original scraper or verifier error.
+When the final provider scrape attempt fails, the scraper takes a screenshot
+of the last open Playwright page before closing its browser context. The
+verifier does the same for verification errors and timeouts. Capturing a
+screenshot is best-effort: it never replaces the original scraper or verifier
+error.
 
 In Docker Compose, both services write PNG files to
 `/app/tmp/screenshot`, mounted on the shared `screenshots` volume. The filename
