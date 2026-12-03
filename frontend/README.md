@@ -190,6 +190,9 @@ Current endpoints:
 
 - `GET /products`
 - `GET /products?filter=<term>`
+- `GET /products?category_id=<id>&brand_id=<id>&page=<number>&per_page=<size>`
+- `GET /categories` (includes product counts)
+- `GET /brands`
 - `GET /products/:id`
 - `GET /products/:id/price_history`
 

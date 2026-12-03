@@ -18,7 +18,7 @@ export function CancelConfirmDialog({ open, onKeepGoing, onDiscard, title, body,
     <AlertDialog.Root open={open}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 z-50 bg-slate-950/70" />
-        <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/10 bg-slate-900 p-6 shadow-xl shadow-slate-950/40">
+        <AlertDialog.Content className="scoopy-dialog fixed left-1/2 top-1/2 z-50 w-full max-w-sm -translate-x-1/2 -translate-y-1/2 p-6">
           <AlertDialog.Title className="text-lg font-semibold text-slate-100">
             {title ?? t('products.addProduct.cancelConfirmTitle')}
           </AlertDialog.Title>
@@ -30,7 +30,7 @@ export function CancelConfirmDialog({ open, onKeepGoing, onDiscard, title, body,
               <button
                 type="button"
                 onClick={onKeepGoing}
-                className="rounded-xl border border-white/10 px-4 py-2 text-sm text-slate-300 transition hover:bg-white/5"
+                className="scoopy-secondary-button px-4 py-2 text-sm"
               >
                 {keepGoingLabel ?? t('products.addProduct.cancelConfirmKeepGoing')}
               </button>

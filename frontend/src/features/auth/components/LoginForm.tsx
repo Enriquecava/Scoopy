@@ -24,7 +24,7 @@ export function LoginForm({ onSubmit, isSubmitting, error }: LoginFormProps) {
         <label className="text-sm font-medium text-slate-300" htmlFor="email">
           {t('auth.login.emailLabel')}
         </label>
-        <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-slate-900/70 px-3 py-3">
+        <div className="scoopy-field flex items-center gap-3 px-3 py-3">
           <Mail className="h-4 w-4 text-cyan-400" />
           <input
             id="email"
@@ -32,7 +32,7 @@ export function LoginForm({ onSubmit, isSubmitting, error }: LoginFormProps) {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder={t('auth.login.emailPlaceholder')}
-            className="w-full bg-transparent text-sm outline-none"
+            className="w-full bg-transparent text-sm outline-none placeholder:text-slate-500"
             required
           />
         </div>
@@ -42,7 +42,7 @@ export function LoginForm({ onSubmit, isSubmitting, error }: LoginFormProps) {
         <label className="text-sm font-medium text-slate-300" htmlFor="password">
           {t('auth.login.passwordLabel')}
         </label>
-        <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-slate-900/70 px-3 py-3">
+        <div className="scoopy-field flex items-center gap-3 px-3 py-3">
           <Lock className="h-4 w-4 text-cyan-400" />
           <input
             id="password"
@@ -50,7 +50,7 @@ export function LoginForm({ onSubmit, isSubmitting, error }: LoginFormProps) {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             placeholder={t('auth.login.passwordPlaceholder')}
-            className="w-full bg-transparent text-sm outline-none"
+            className="w-full bg-transparent text-sm outline-none placeholder:text-slate-500"
             required
           />
         </div>
@@ -61,7 +61,7 @@ export function LoginForm({ onSubmit, isSubmitting, error }: LoginFormProps) {
       <button
         type="submit"
         disabled={isSubmitting}
-        className="flex w-full items-center justify-center rounded-xl bg-cyan-500 px-4 py-3 font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-70"
+        className="scoopy-primary-button w-full px-4 py-3"
       >
         {isSubmitting ? (
           <>

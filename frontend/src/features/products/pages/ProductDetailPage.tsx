@@ -417,25 +417,25 @@ export function ProductDetailPage() {
   })
 
   return (
-    <div className="space-y-6">
+    <div className="scoopy-page space-y-6">
       <button
         type="button"
         onClick={() => navigate('/products')}
-        className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-slate-900/70 px-3 py-2 text-sm text-slate-300 transition hover:bg-white/10"
+        className="scoopy-secondary-button inline-flex items-center gap-2 px-3 py-2 text-sm"
       >
         <ArrowLeft className="h-4 w-4" />
         {t('products.detail.backToProducts')}
       </button>
 
       {loading ? (
-        <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-10 text-center text-slate-300">{t('common.loading')}</div>
+        <div className="scoopy-panel p-10 text-center text-slate-300">{t('common.loading')}</div>
       ) : null}
 
       {error ? <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">{t(error)}</div> : null}
 
       {!loading && !error && product ? (
         <>
-          <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-6 shadow-lg shadow-slate-950/30">
+          <section className="scoopy-panel p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-sm uppercase tracking-[0.35em] text-cyan-400">{t('products.detail.productLabel')}</p>
@@ -448,7 +448,7 @@ export function ProductDetailPage() {
                   {isEditing ? (
                     <>
                       <button type="button" onClick={() => setIsEditing(false)} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-sm text-slate-300"><X className="h-4 w-4" />{t('admin.cancel')}</button>
-                      <button type="button" onClick={() => void saveProduct()} disabled={isSaving} className="inline-flex items-center gap-2 rounded-xl bg-cyan-500/90 px-3 py-2 text-sm font-medium text-slate-950 disabled:opacity-50"><Save className="h-4 w-4" />{isSaving ? t('admin.savingProduct') : t('admin.saveProduct')}</button>
+                      <button type="button" onClick={() => void saveProduct()} disabled={isSaving} className="scoopy-primary-button px-3 py-2 text-sm"><Save className="h-4 w-4" />{isSaving ? t('admin.savingProduct') : t('admin.saveProduct')}</button>
                     </>
                   ) : (
                     <>
@@ -467,12 +467,12 @@ export function ProductDetailPage() {
             </div>
 
             <div className="mt-6">
-              <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-5">
+              <div className="scoopy-inset p-5">
                 <h3 className="text-lg font-semibold">{t('products.detail.productInfo')}</h3>
                 <dl className="mt-4 space-y-3 text-sm text-slate-300">
                   <div className="flex justify-between gap-4 border-b border-white/10 pb-3">
                     <dt className="text-slate-400">{t('products.detail.name')}</dt>
-                    <dd className="font-medium text-slate-100">{isEditing ? <input value={editName} onChange={(event) => setEditName(event.target.value)} className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-right text-slate-100 outline-none" /> : product.name}</dd>
+                    <dd className="font-medium text-slate-100">{isEditing ? <input value={editName} onChange={(event) => setEditName(event.target.value)} className="scoopy-field px-2 py-1 text-right" /> : product.name}</dd>
                   </div>
                   <div className="flex justify-between gap-4 border-b border-white/10 pb-3">
                     <dt className="text-slate-400">{t('products.detail.identifier')}</dt>
@@ -483,7 +483,7 @@ export function ProductDetailPage() {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-6 shadow-lg shadow-slate-950/30">
+          <section className="scoopy-panel p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h3 className="text-xl font-semibold">{t('products.detail.providers')}</h3>
@@ -494,7 +494,7 @@ export function ProductDetailPage() {
                 <select
                   value={selectedPresentation ?? ''}
                   onChange={(event) => setSelectedPresentation(event.target.value ? Number(event.target.value) : null)}
-                  className="mt-2 block w-full rounded-lg border border-white/10 bg-slate-950 p-2 text-slate-100 sm:min-w-64"
+                  className="scoopy-field mt-2 block w-full p-2 sm:min-w-64"
                 >
                   <option value="">{t('products.detail.allPresentations')}</option>
                   {product.presentations.map((presentation) => (
@@ -567,7 +567,7 @@ export function ProductDetailPage() {
                   return (
                     <article
                       key={providerKey}
-                      className="grid gap-3 rounded-xl border border-white/10 bg-slate-950/50 p-4 md:grid-cols-[1.4fr_1fr_1fr_1.2fr_auto] md:items-center md:gap-4"
+                      className="scoopy-inset grid gap-3 p-4 md:grid-cols-[1.4fr_1fr_1fr_1.2fr_auto] md:items-center md:gap-4"
                     >
                       <div className="flex min-w-0 items-center justify-between gap-3 md:block">
                         <div className="min-w-0">
@@ -577,7 +577,7 @@ export function ProductDetailPage() {
                               aria-label={`${providerName} SSN`}
                               value={editProviders.find((item, itemIndex) => providerProductKey(item, itemIndex) === providerKey)?.ssn ?? ''}
                               onChange={(event) => setEditProviders((current) => current.map((item, itemIndex) => providerProductKey(item, itemIndex) === providerKey ? { ...item, ssn: event.target.value } : item))}
-                              className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-sm text-slate-100 outline-none"
+                              className="scoopy-field mt-1 w-full px-2 py-1 text-sm"
                             />
                           ) : (
                             <p className="mt-1 truncate text-xs text-slate-500">SSN: {provider.ssn ?? 'N/A'}</p>
@@ -649,7 +649,7 @@ export function ProductDetailPage() {
             <p className="mt-4 text-xs text-slate-500">{t('products.detail.normalizationNotice')}</p>
           </section>
 
-          <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-6">
+          <section className="scoopy-panel p-6">
             {previousIncidents.length > 0 ? (
               <div className="mt-4 text-sm text-rose-300">
                 <p>{t('products.enrichment.previousIncidents')}</p>
@@ -666,15 +666,15 @@ export function ProductDetailPage() {
           {actionMessage ? <p className="rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-300">{actionMessage}</p> : null}
           {actionError ? <p className="rounded-xl bg-rose-500/10 p-3 text-sm text-rose-300">{actionError}</p> : null}
 
-          <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-6 shadow-lg shadow-slate-950/30">
+          <section className="scoopy-panel p-6">
             <div className="flex items-center gap-2">
               <TrendingUp className="h-5 w-5 text-cyan-400" />
               <h3 className="text-xl font-semibold">{t('products.detail.priceHistory')}</h3>
             </div>
 
             {chartPoints.length > 0 ? (
-              <div className="mt-6 rounded-2xl border border-white/10 bg-slate-950/60 p-5">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-900/70 px-3 py-2 text-sm text-slate-300">
+              <div className="scoopy-inset mt-6 p-5">
+                <div className="scoopy-card mb-4 flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm text-slate-300">
                   <div>
                     <span className="font-medium text-slate-100">{t('products.detail.dailyMinimum')}</span>
                     <p className="mt-1 text-xs text-slate-400">{t('products.detail.refreshCadence')}</p>

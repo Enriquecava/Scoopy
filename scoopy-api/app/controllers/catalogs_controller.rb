@@ -4,7 +4,12 @@ class CatalogsController < ApplicationController
 
   def index
     records = catalog.order(:name)
-    render json: records.map { |record| catalog_payload(record) }
+    if params[:catalog] == "categories"
+      product_counts = Category.left_joins(:products).group(:id).count("products.id")
+      render json: records.map { |record| catalog_payload(record).merge(product_count: product_counts.fetch(record.id, 0)) }
+    else
+      render json: records.map { |record| catalog_payload(record) }
+    end
   end
 
   def create

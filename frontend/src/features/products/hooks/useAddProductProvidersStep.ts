@@ -12,15 +12,17 @@ export type ProviderRow = {
   ssn: string
 }
 
+let nextProviderRowId = 0
+
 function createEmptyRow(): ProviderRow {
-  return { id: crypto.randomUUID(), providerId: null, ssn: '' }
+  return { id: `provider-row-${nextProviderRowId++}`, providerId: null, ssn: '' }
 }
 
 export function useAddProductProvidersStep({ active }: { active: boolean }) {
   const [providers, setProviders] = useState<Provider[]>([])
   const [providersLoading, setProvidersLoading] = useState(false)
   const [providersError, setProvidersError] = useState<string | null>(null)
-  const [rows, setRows] = useState<ProviderRow[]>([createEmptyRow()])
+  const [rows, setRows] = useState<ProviderRow[]>(() => [createEmptyRow()])
   const hasFetchedRef = useRef(false)
 
   const loadProviders = useCallback(async () => {

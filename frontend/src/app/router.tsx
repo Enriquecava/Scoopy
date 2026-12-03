@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import type { ReactNode } from 'react'
+import { LoaderCircle } from 'lucide-react'
 import { LoginPage } from '../features/auth/pages/LoginPage'
 import { ProductDetailPage } from '../features/products/pages/ProductDetailPage'
 import { ProductsPage } from '../features/products/pages/ProductsPage'
@@ -13,7 +14,14 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
 
   if (isLoading) {
-    return <div className="p-4 text-sm text-slate-300">{t('common.loading')}</div>
+    return (
+      <div className="scoopy-app flex min-h-screen items-center justify-center">
+        <div className="scoopy-panel flex items-center gap-3 px-5 py-4 text-sm text-slate-300">
+          <LoaderCircle className="h-5 w-5 animate-spin text-cyan-300" />
+          {t('common.loading')}
+        </div>
+      </div>
+    )
   }
 
   if (!isAuthenticated) {
