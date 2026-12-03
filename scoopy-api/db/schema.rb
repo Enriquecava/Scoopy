@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_10_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -151,6 +151,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_10_000000) do
   create_table "unit_measures", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "name", null: false
+    t.string "normalization_dimension"
+    t.decimal "normalization_factor", precision: 20, scale: 12
+    t.string "normalized_unit"
     t.datetime "updated_at", null: false
     t.index "lower(TRIM(BOTH FROM name))", name: "index_unit_measures_on_normalized_name", unique: true
   end

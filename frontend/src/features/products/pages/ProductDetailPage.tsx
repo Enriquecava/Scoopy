@@ -20,7 +20,18 @@ type ProductDetail = {
   providers_products?: ProviderProduct[]
   brand: { id: number; name: string } | null
   category: { id: number; name: string } | null
-  presentations: { id: number; unit: { value: string } | null; unit_measure: { name: string } | null }[]
+  presentations: ProductPresentation[]
+}
+
+type ProductPresentation = {
+  id: number
+  unit: { value: string } | null
+  unit_measure: {
+    name: string
+    normalization_dimension: 'mass' | 'volume' | 'count' | null
+    normalization_factor: number | string | null
+    normalized_unit: string | null
+  } | null
 }
 
 type PriceHistoryItem = {
@@ -156,6 +167,33 @@ function formatCurrency(value: number, locale: string, currency = 'EUR') {
   }).format(value)
 }
 
+function formatNormalizedCurrency(value: number, locale: string, currency = 'EUR') {
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  }).format(value)
+}
+
+function getNormalizedPrice(price: number, presentation: ProductPresentation | undefined) {
+  const quantity = Number(presentation?.unit?.value)
+  const factor = Number(presentation?.unit_measure?.normalization_factor)
+  const normalizedUnit = presentation?.unit_measure?.normalized_unit
+
+  if (!normalizedUnit || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(factor) || factor <= 0) {
+    return null
+  }
+
+  return price / (quantity * factor)
+}
+
+function presentationLabel(presentation: ProductPresentation, unknownLabel: string) {
+  return presentation.unit && presentation.unit_measure
+    ? `${presentation.unit.value} ${presentation.unit_measure.name}`
+    : unknownLabel
+}
+
 export function ProductDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -198,7 +236,7 @@ export function ProductDetailPage() {
         const historyPayload = historyResponse.data as PriceHistoryPayload
 
         setProduct(productPayload)
-        setSelectedPresentation(productPayload.presentations[0]?.id ?? null)
+        setSelectedPresentation(null)
         setEditName(productPayload.name)
         setEditProviders(productPayload.providers_products ?? [])
         setPriceHistory(Array.isArray(historyPayload.price_history) ? historyPayload.price_history : [])
@@ -272,7 +310,9 @@ export function ProductDetailPage() {
   }
 
   const priceHistory = useMemo(
-    () => allPriceHistory.filter((entry) => entry.product_presentation_id === selectedPresentation),
+    () => selectedPresentation === null
+      ? []
+      : allPriceHistory.filter((entry) => entry.product_presentation_id === selectedPresentation),
     [allPriceHistory, selectedPresentation],
   )
 
@@ -291,17 +331,33 @@ export function ProductDetailPage() {
   const latestPriceByProvider = useMemo(() => {
     const prices = new Map<string, PriceHistoryItem>()
 
-    ;[...priceHistory]
+    ;[...allPriceHistory]
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .forEach((entry) => {
-        const key = String(entry.providers_product_id)
+        const key = `${entry.providers_product_id}:${entry.product_presentation_id}`
         if (entry.providers_product_id !== null && !prices.has(key)) {
           prices.set(key, entry)
         }
       })
 
     return prices
-  }, [priceHistory])
+  }, [allPriceHistory])
+
+  const selectedPresentationDetails = product?.presentations.find((presentation) => presentation.id === selectedPresentation)
+  const normalizedUnit = selectedPresentationDetails?.unit_measure?.normalized_unit ?? null
+  const previousIncidents = useMemo(() => {
+    if (!product) {
+      return []
+    }
+
+    return scraperIncidents.filter((incident) => (
+      (selectedPresentation === null || incident.product_presentation_id === selectedPresentation) &&
+      !(product.providers_products ?? []).some(
+        (listing) => listing.id === incident.providers_product_id &&
+          listing.product_presentation_id === incident.product_presentation_id,
+      )
+    ))
+  }, [product, scraperIncidents, selectedPresentation])
 
   const chartPoints = useMemo(() => {
     const groupedEntries = new Map<string, { entry: PriceHistoryItem; numericPrice: number }>()
@@ -311,11 +367,12 @@ export function ProductDetailPage() {
     )
 
     sortedHistory.forEach((entry) => {
-      const numericPrice = Number.parseFloat(String(entry.price))
-      if (!Number.isFinite(numericPrice)) {
+      const packagePrice = Number.parseFloat(String(entry.price))
+      if (!Number.isFinite(packagePrice)) {
         return
       }
 
+      const numericPrice = getNormalizedPrice(packagePrice, selectedPresentationDetails) ?? packagePrice
       const dayKey = new Date(entry.created_at).toISOString().slice(0, 10)
       const current = groupedEntries.get(dayKey)
 
@@ -361,7 +418,7 @@ export function ProductDetailPage() {
         shortDate: entry.shortDate,
       } satisfies ChartPoint
     })
-  }, [locale, priceHistory])
+  }, [locale, priceHistory, selectedPresentationDetails])
 
   const yDomain = useMemo(() => getYAxisDomain(chartPoints.map((point) => point.value)), [chartPoints])
   const valueRange = yDomain.max - yDomain.min || 1
@@ -369,7 +426,10 @@ export function ProductDetailPage() {
     const ratio = index / 4
     const value = yDomain.max - ratio * valueRange
     const y = CHART_TOP + ratio * (CHART_BOTTOM - CHART_TOP)
-    const label = formatCurrency(value, locale, 'EUR')
+    const formattedValue = normalizedUnit
+      ? formatNormalizedCurrency(value, locale, 'EUR')
+      : formatCurrency(value, locale, 'EUR')
+    const label = `${formattedValue}${normalizedUnit ? `/${normalizedUnit}` : ''}`
 
     return { label, y }
   })
@@ -419,12 +479,12 @@ export function ProductDetailPage() {
               <div className="rounded-2xl border border-cyan-500/20 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-300">
                 <div className="flex items-center gap-2">
                   <PackageOpen className="h-4 w-4" />
-                  <span>{product.providers_products?.length ?? 0} {t('products.detail.providers')}</span>
+                  <span>{t('products.detail.offerCount', { count: product.providers_products?.length ?? 0 })}</span>
                 </div>
               </div>
             </div>
 
-            <div className="mt-6 grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
+            <div className="mt-6">
               <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-5">
                 <h3 className="text-lg font-semibold">{t('products.detail.productInfo')}</h3>
                 <dl className="mt-4 space-y-3 text-sm text-slate-300">
@@ -438,89 +498,179 @@ export function ProductDetailPage() {
                   </div>
                 </dl>
               </div>
-
-              <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-5">
-                <h3 className="text-lg font-semibold">{t('products.detail.providers')}</h3>
-                <div className="mt-4 space-y-3">
-                  {(product.providers_products ?? []).filter((provider) => provider.product_presentation_id === selectedPresentation).length > 0 ? (
-                    (product.providers_products ?? []).filter((provider) => provider.product_presentation_id === selectedPresentation).map((provider, index) => {
-                      const providerKey = providerProductKey(provider, index)
-                      const providerName = provider.provider_name ?? t('products.detail.provider')
-                      const incident = scraperIncidents.find(
-                        (item) => item.providers_product_id === provider.id && item.product_presentation_id === selectedPresentation,
-                      )
-                      const latestPrice = latestPriceByProvider.get(String(provider.id))
-                      const numericPrice = latestPrice ? Number.parseFloat(String(latestPrice.price)) : Number.NaN
-                      const isActive = !incident
-
-                      return (
-                        <article key={providerKey} className="rounded-xl border border-white/10 bg-slate-900/70 p-4">
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                              <p className="font-medium text-slate-100">{providerName}</p>
-                              {isEditing ? (
-                                <input value={editProviders.find((item, itemIndex) => providerProductKey(item, itemIndex) === providerKey)?.ssn ?? ''} onChange={(event) => setEditProviders((current) => current.map((item, itemIndex) => providerProductKey(item, itemIndex) === providerKey ? { ...item, ssn: event.target.value } : item))} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-2 py-1 text-sm text-slate-100 outline-none" />
-                              ) : <p className="text-sm text-slate-400">SSN: {provider.ssn ?? 'N/A'}</p>}
-                            </div>
-                            <span
-                              className={`group relative inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${
-                                isActive ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'
-                              }`}
-                            >
-                              <span className={`h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-400' : 'bg-rose-400'}`} />
-                              {isActive ? t('products.detail.active') : t('products.detail.inactive')}
-                              {incident ? (
-                                <span className="pointer-events-none absolute right-0 top-full z-20 mt-2 w-max rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-xs font-normal text-slate-100 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
-                                  {t('products.detail.incidentSince')}: {formatDate(incident.created_at, locale)}
-                                </span>
-                              ) : null}
-                            </span>
-                          </div>
-                          <p className="mt-3 text-sm text-slate-400">
-                            {t('products.detail.latestPrice')}:{' '}
-                            <span className="group relative inline-block font-medium text-slate-100">
-                              {isActive && latestPrice && Number.isFinite(numericPrice)
-                                ? formatCurrency(numericPrice, locale, latestPrice.currency ?? 'EUR')
-                                : t('products.detail.noPrice')}
-                              {isActive && latestPrice ? (
-                                <span className="pointer-events-none absolute right-0 top-full z-20 mt-2 w-max rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-xs font-normal text-slate-100 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
-                                  {t('products.detail.priceObtainedAt')}: {formatDate(latestPrice.created_at, locale)}
-                                </span>
-                              ) : null}
-                            </span>
-                          </p>
-                        </article>
-                      )
-                    })
-                  ) : (
-                    <p className="text-sm text-slate-400">{t('products.detail.noProviders')}</p>
-                  )}
-                </div>
-              </div>
             </div>
           </section>
 
+          <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-6 shadow-lg shadow-slate-950/30">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h3 className="text-xl font-semibold">{t('products.detail.providers')}</h3>
+                <p className="mt-1 text-sm text-slate-400">{t('products.detail.providersComparisonHint')}</p>
+              </div>
+              <label className="block text-sm text-slate-300">
+                {t('products.enrichment.presentation')}
+                <select
+                  value={selectedPresentation ?? ''}
+                  onChange={(event) => setSelectedPresentation(event.target.value ? Number(event.target.value) : null)}
+                  className="mt-2 block w-full rounded-lg border border-white/10 bg-slate-950 p-2 text-slate-100 sm:min-w-64"
+                >
+                  <option value="">{t('products.detail.allPresentations')}</option>
+                  {product.presentations.map((presentation) => (
+                    <option key={presentation.id} value={presentation.id}>
+                      {presentationLabel(presentation, t('products.enrichment.unknown'))}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="mt-4 flex gap-2 overflow-x-auto pb-2">
+              <button
+                type="button"
+                aria-pressed={selectedPresentation === null}
+                onClick={() => setSelectedPresentation(null)}
+                className={`shrink-0 rounded-full border px-4 py-2 text-xs transition ${
+                  selectedPresentation === null
+                    ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-200'
+                    : 'border-white/10 text-slate-300 hover:bg-white/5'
+                }`}
+              >
+                {t('products.detail.allOffers', { count: product.providers_products?.length ?? 0 })}
+              </button>
+              {product.presentations.map((presentation) => (
+                <button
+                  key={presentation.id}
+                  type="button"
+                  aria-pressed={selectedPresentation === presentation.id}
+                  onClick={() => setSelectedPresentation(presentation.id)}
+                  className={`shrink-0 rounded-full border px-4 py-2 text-xs transition ${
+                    selectedPresentation === presentation.id
+                      ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-200'
+                      : 'border-white/10 text-slate-300 hover:bg-white/5'
+                  }`}
+                >
+                  {presentationLabel(presentation, t('products.enrichment.unknown'))}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-3 hidden grid-cols-[1.4fr_1fr_1fr_1.2fr_auto] gap-4 border-b border-white/10 px-4 pb-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500 md:grid">
+              <span>{t('products.detail.provider')}</span>
+              <span>{t('products.detail.presentation')}</span>
+              <span>{t('products.detail.packagePrice')}</span>
+              <span>{t('products.detail.normalizedPrice')}</span>
+              <span>{t('products.detail.status')}</span>
+            </div>
+
+            <div className="mt-3 space-y-3">
+              {(product.providers_products ?? [])
+                .filter((provider) => selectedPresentation === null || provider.product_presentation_id === selectedPresentation)
+                .map((provider, index) => {
+                  const providerKey = providerProductKey(provider, index)
+                  const providerName = provider.provider_name ?? t('products.detail.provider')
+                  const presentation = product.presentations.find((item) => item.id === provider.product_presentation_id)
+                  const incident = scraperIncidents.find(
+                    (item) => item.providers_product_id === provider.id && item.product_presentation_id === provider.product_presentation_id,
+                  )
+                  const latestPrice = latestPriceByProvider.get(`${provider.id}:${provider.product_presentation_id}`)
+                  const numericPrice = latestPrice ? Number.parseFloat(String(latestPrice.price)) : Number.NaN
+                  const normalizedPrice = Number.isFinite(numericPrice) ? getNormalizedPrice(numericPrice, presentation) : null
+                  const normalizedUnitForListing = presentation?.unit_measure?.normalized_unit
+                  const isActive = !incident
+
+                  return (
+                    <article
+                      key={providerKey}
+                      className="grid gap-3 rounded-xl border border-white/10 bg-slate-950/50 p-4 md:grid-cols-[1.4fr_1fr_1fr_1.2fr_auto] md:items-center md:gap-4"
+                    >
+                      <div className="flex min-w-0 items-center justify-between gap-3 md:block">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-slate-100">{providerName}</p>
+                          {isEditing ? (
+                            <input
+                              aria-label={`${providerName} SSN`}
+                              value={editProviders.find((item, itemIndex) => providerProductKey(item, itemIndex) === providerKey)?.ssn ?? ''}
+                              onChange={(event) => setEditProviders((current) => current.map((item, itemIndex) => providerProductKey(item, itemIndex) === providerKey ? { ...item, ssn: event.target.value } : item))}
+                              className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-sm text-slate-100 outline-none"
+                            />
+                          ) : (
+                            <p className="mt-1 truncate text-xs text-slate-500">SSN: {provider.ssn ?? 'N/A'}</p>
+                          )}
+                        </div>
+                        <span
+                          className={`group relative inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs md:hidden ${
+                            isActive ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'
+                          }`}
+                        >
+                          <span className={`h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+                          {isActive ? t('products.detail.active') : t('products.detail.inactive')}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wide text-slate-500 md:hidden">{t('products.detail.presentation')}</span>
+                        <p className="text-sm text-slate-200">{presentation ? presentationLabel(presentation, t('products.enrichment.unknown')) : t('products.enrichment.unknown')}</p>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wide text-slate-500 md:hidden">{t('products.detail.packagePrice')}</span>
+                        <p className="font-semibold text-slate-100">
+                          {isActive && latestPrice && Number.isFinite(numericPrice)
+                            ? formatCurrency(numericPrice, locale, latestPrice.currency ?? 'EUR')
+                            : t('products.detail.noPrice')}
+                        </p>
+                        {isActive && latestPrice ? (
+                          <p className="mt-1 text-xs text-slate-500">
+                            {t('products.detail.priceObtainedAt')}: {formatDate(latestPrice.created_at, locale)}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wide text-slate-500 md:hidden">{t('products.detail.normalizedPrice')}</span>
+                        {isActive && latestPrice && normalizedPrice !== null && normalizedUnitForListing ? (
+                          <>
+                            <p className="font-semibold text-cyan-200">
+                              {formatNormalizedCurrency(normalizedPrice, locale, latestPrice.currency ?? 'EUR')}/{normalizedUnitForListing}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">{t('products.detail.normalizedPriceHint')}</p>
+                          </>
+                        ) : (
+                          <p className="text-sm text-slate-500">—</p>
+                        )}
+                      </div>
+                      <span
+                        className={`group relative hidden w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs md:inline-flex ${
+                          isActive ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'
+                        }`}
+                      >
+                        <span className={`h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+                        {isActive ? t('products.detail.active') : t('products.detail.inactive')}
+                        {incident ? (
+                          <span className="pointer-events-none absolute right-0 top-full z-20 mt-2 w-max rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-xs font-normal text-slate-100 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                            {t('products.detail.incidentSince')}: {formatDate(incident.created_at, locale)}
+                          </span>
+                        ) : null}
+                      </span>
+                    </article>
+                  )
+                })}
+              {(product.providers_products ?? []).filter((provider) =>
+                selectedPresentation === null || provider.product_presentation_id === selectedPresentation,
+              ).length === 0 ? (
+                <p className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
+                  {t('products.detail.noProviders')}
+                </p>
+              ) : null}
+            </div>
+            <p className="mt-4 text-xs text-slate-500">{t('products.detail.normalizationNotice')}</p>
+          </section>
+
           <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-6">
-            <label className="block text-sm text-slate-300">
-              {t('products.enrichment.presentation')}
-              <select value={selectedPresentation ?? ''} onChange={(event) => setSelectedPresentation(Number(event.target.value))} className="ml-3 rounded-lg bg-slate-950 p-2 text-slate-100">
-                {product.presentations.map((presentation) => (
-                  <option key={presentation.id} value={presentation.id}>
-                    {presentation.unit && presentation.unit_measure ? `${presentation.unit.value} ${presentation.unit_measure.name}` : t('products.enrichment.unknown')}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {scraperIncidents.some((incident) => incident.product_presentation_id === selectedPresentation &&
-              !(product.providers_products ?? []).some((listing) => listing.id === incident.providers_product_id && listing.product_presentation_id === selectedPresentation)) ? (
+            {previousIncidents.length > 0 ? (
               <div className="mt-4 text-sm text-rose-300">
                 <p>{t('products.enrichment.previousIncidents')}</p>
                 <ul>
-                  {scraperIncidents.filter((incident) => incident.product_presentation_id === selectedPresentation &&
-                    !(product.providers_products ?? []).some((listing) => listing.id === incident.providers_product_id && listing.product_presentation_id === selectedPresentation))
-                    .map((incident) => <li key={`${incident.provider_id}-${incident.providers_product_id}-${incident.created_at}`}>
-                      {incident.provider_name ?? t('products.detail.provider')} · {formatDate(incident.created_at, locale)}
-                    </li>)}
+                  {previousIncidents.map((incident) => <li key={`${incident.provider_id}-${incident.providers_product_id}-${incident.created_at}`}>
+                    {incident.provider_name ?? t('products.detail.provider')} · {formatDate(incident.created_at, locale)}
+                  </li>)}
                 </ul>
               </div>
             ) : null}
@@ -625,7 +775,12 @@ export function ProductDetailPage() {
                             : 'translate(12px, -50%)',
                       }}
                     >
-                      <p className="font-semibold">{formatCurrency(activePoint.value, locale, activePoint.currency || 'EUR')}</p>
+                      <p className="font-semibold">
+                        {normalizedUnit
+                          ? formatNormalizedCurrency(activePoint.value, locale, activePoint.currency || 'EUR')
+                          : formatCurrency(activePoint.value, locale, activePoint.currency || 'EUR')}
+                        {normalizedUnit ? `/${normalizedUnit}` : ''}
+                      </p>
                       <p>{activePoint.provider}</p>
                       <p className="text-slate-400">{activePoint.date}</p>
                     </div>
@@ -633,7 +788,11 @@ export function ProductDetailPage() {
                 </div>
               </div>
             ) : (
-              <p className="mt-4 text-sm text-slate-400">{t('products.detail.noHistory')}</p>
+              <p className="mt-4 text-sm text-slate-400">
+                {selectedPresentation === null
+                  ? t('products.detail.selectPresentationHistory')
+                  : t('products.detail.noHistory')}
+              </p>
             )}
           </section>
         </>

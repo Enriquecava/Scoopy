@@ -3,12 +3,13 @@ class CatalogsController < ApplicationController
   before_action :require_admin!, except: :index
 
   def index
-    render json: catalog.order(:name).as_json(only: [:id, :name])
+    records = catalog.order(:name)
+    render json: records.map { |record| catalog_payload(record) }
   end
 
   def create
-    record = catalog.create!(name: params.require(:name))
-    render json: record.as_json(only: [:id, :name]), status: :created
+    record = catalog.create!(catalog_params)
+    render json: catalog_payload(record), status: :created
   rescue ActiveRecord::RecordInvalid => e
     render_catalog_error(e.record)
   rescue ActiveRecord::RecordNotUnique
@@ -17,8 +18,8 @@ class CatalogsController < ApplicationController
 
   def update
     record = catalog.find(params[:id])
-    record.update!(name: params.require(:name))
-    render json: record.as_json(only: [:id, :name])
+    record.update!(catalog_params)
+    render json: catalog_payload(record)
   rescue ActiveRecord::RecordInvalid => e
     render_catalog_error(e.record)
   rescue ActiveRecord::RecordNotUnique
@@ -40,6 +41,24 @@ class CatalogsController < ApplicationController
 
   def catalog
     { "brands" => Brand, "categories" => Category, "unit_measures" => UnitMeasure }.fetch(params[:catalog])
+  end
+
+  def catalog_params
+    permitted = [ :name ]
+    if params[:catalog] == "unit_measures"
+      permitted += [ :normalization_dimension, :normalization_factor, :normalized_unit ]
+    end
+    attributes = params.permit(*permitted)
+    attributes.require(:name) if action_name == "create" || params[:catalog] != "unit_measures"
+    attributes
+  end
+
+  def catalog_payload(record)
+    fields = [ :id, :name ]
+    if record.is_a?(UnitMeasure)
+      fields += [ :normalization_dimension, :normalization_factor, :normalized_unit ]
+    end
+    record.as_json(only: fields)
   end
 
   def render_catalog_error(record)

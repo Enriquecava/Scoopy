@@ -21,5 +21,16 @@ export const admin = {
   brands: 'Marcas',
   categories: 'Categorías',
   measures: 'Unidades de medida',
+  normalizationHint: 'El factor indica cuántas unidades comparables hay en 1 unidad del catálogo (p. ej., 1 g = 0,001 kg; 1 ml = 0,001 L). La masa se expresa en kg y el volumen en L. Para conteo, usa la etiqueta correspondiente, como pañal. Deja los tres campos vacíos si no se puede comparar.',
+  normalizationDimension: 'Tipo de medida',
+  normalizationFactor: 'Equivalencia a unidad comparable',
+  normalizedUnit: 'Unidad comparable',
+  noNormalization: 'Sin normalización',
+  normalizationMapping: '1 {{measure}} = {{factor}} {{unit}}',
+  dimensions: {
+    mass: 'Masa',
+    volume: 'Volumen',
+    count: 'Conteo',
+  },
   catalogDeleteConfirm: '¿Eliminar este elemento del catálogo? No se puede eliminar si está en uso.',
 } as const

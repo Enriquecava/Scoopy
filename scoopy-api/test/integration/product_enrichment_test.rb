@@ -27,6 +27,37 @@ class ProductEnrichmentTest < ActionDispatch::IntegrationTest
     assert_equal "Dodot", response.parsed_body.first.fetch("name")
   end
 
+  test "unit measure normalization is stored, returned and validated" do
+    post "/unit_measures", params: {
+      name: "g",
+      normalization_dimension: "mass",
+      normalization_factor: "0.001",
+      normalized_unit: "kg"
+    }, headers: @admin_headers, as: :json
+    assert_response :created
+    measure_id = response.parsed_body.fetch("id")
+    assert_equal "mass", response.parsed_body.fetch("normalization_dimension")
+    assert_equal "0.001", response.parsed_body.fetch("normalization_factor")
+    assert_equal "kg", response.parsed_body.fetch("normalized_unit")
+
+    get "/unit_measures", headers: @user_headers, as: :json
+    assert_response :success
+    normalized_measure = response.parsed_body.find { |measure| measure.fetch("id") == measure_id }
+    assert_equal "kg", normalized_measure.fetch("normalized_unit")
+
+    patch "/unit_measures/#{measure_id}", params: { normalization_factor: "0.001" }, headers: @admin_headers, as: :json
+    assert_response :success
+    assert_equal "g", response.parsed_body.fetch("name")
+    assert_equal "mass", response.parsed_body.fetch("normalization_dimension")
+
+    post "/unit_measures", params: {
+      name: "invalid measure",
+      normalization_dimension: "mass",
+      normalization_factor: "0"
+    }, headers: @admin_headers, as: :json
+    assert_response :unprocessable_content
+  end
+
   test "multiple presentations of the same provider keep prices separate" do
     measure = UnitMeasure.create!(name: "pañales")
     post "/products/#{@product.id}/presentations", params: { presentation: { value: 120, unit_measure_id: measure.id } }, headers: @admin_headers, as: :json
@@ -106,7 +137,12 @@ class ProductEnrichmentTest < ActionDispatch::IntegrationTest
   end
 
   test "product detail loads nested associations without per-presentation queries" do
-    measure = UnitMeasure.create!(name: "query test measure")
+    measure = UnitMeasure.create!(
+      name: "query test measure",
+      normalization_dimension: "mass",
+      normalization_factor: 0.001,
+      normalized_unit: "kg"
+    )
     3.times do |index|
       presentation = @product.product_presentations.create!(unit: Unit.create!(value: 101 + index), unit_measure: measure)
       @product.providers_products.create!(provider: @provider, ssn: "query-test-#{index}", product_presentation: presentation)
@@ -122,6 +158,9 @@ class ProductEnrichmentTest < ActionDispatch::IntegrationTest
     assert_equal 4, payload.fetch("presentations").length
     assert_equal 4, payload.fetch("providers_products").length
     assert payload.fetch("presentations").all? { |presentation| presentation.fetch("providers_products").one? }
+    normalized_measure = payload.fetch("presentations").find { |presentation| presentation["unit_measure"] }.fetch("unit_measure")
+    assert_equal "mass", normalized_measure.fetch("normalization_dimension")
+    assert_equal "kg", normalized_measure.fetch("normalized_unit")
     %w[providers_products providers product_presentations units unit_measures].each do |table|
       selects = queries.grep(/\ASELECT .* FROM "#{table}"/i)
       assert_equal 1, selects.size, "expected one query for #{table}, got #{selects.inspect}"
