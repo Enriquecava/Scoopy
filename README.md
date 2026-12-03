@@ -45,6 +45,7 @@ frontend URL is compiled into the image, so rebuild it when `VITE_API_URL`
 changes. After confirming the external network and tunnel routes:
 
 ```bash
+mkdir -p scraper/tmp/error-screenshots
 docker compose up -d --build
 docker compose ps
 docker compose logs api scraper
@@ -61,6 +62,10 @@ for the irreversible migration and legacy data behavior.
 The verifier initializes the shared screenshot volume for the API's
 unprivileged UID/GID 1000 so Rails can read and remove expired screenshots.
 Keep that volume writable by the verifier during initialization.
+Diagnostic screenshots from scraper/verifier failures are written to
+`scraper/tmp/error-screenshots` on the host. Each failed scraper retry is
+captured before its browser context closes; verifier failures, including
+timeouts, are captured before Chromium closes.
 
 On Linux, `localhost` inside a container is not the host. For PostgreSQL
 running on the Docker host, use `PGHOST=host.docker.internal`: the Compose
@@ -110,6 +115,7 @@ flowchart LR
 ```bash
 cd ../Scoopy
 source .env
+mkdir -p scraper/tmp/error-screenshots
 ```
 
 Scoopy Api
@@ -119,12 +125,12 @@ docker run -d   --name scoopy-api   --network scoopy_backend   --add-host=host.d
 
 Scoopy Verifier
 ```bash
-docker run -d   --name scoopy-verifier   --network scoopy_backend   --add-host=host.docker.internal:host-gateway   -p 4000:4000   -e PLAYWRIGHTHEADLESS=False   -e PGHOST=$PGHOST   -e PGPORT=$PGPORT   -e PGUSER=$PGUSER   -e PGPASSWORD=$PGPASSWORD   -e VERIFIER_TIMEOUT_MS=$VERIFIER_TIMEOUT_MS   -e PGDATABASE=$PGDATABASE   -e SCREENSHOT_DIR=/app/tmp/screenshot   -v scoopy_screenshots:/app/tmp/screenshot   -v scoopy_scraper_logs:/app/logs   scoopy-verifier:latest   ./docker/start-verifier.sh
+docker run -d   --name scoopy-verifier   --network scoopy_backend   --add-host=host.docker.internal:host-gateway   -p 4000:4000   -e PLAYWRIGHTHEADLESS=False   -e PGHOST=$PGHOST   -e PGPORT=$PGPORT   -e PGUSER=$PGUSER   -e PGPASSWORD=$PGPASSWORD   -e VERIFIER_TIMEOUT_MS=$VERIFIER_TIMEOUT_MS   -e PGDATABASE=$PGDATABASE   -e SCREENSHOT_DIR=/app/tmp/screenshot   -e ERROR_SCREENSHOT_DIR=/app/tmp/error-screenshots   -v scoopy_screenshots:/app/tmp/screenshot   -v "$PWD/scraper/tmp/error-screenshots:/app/tmp/error-screenshots"   -v scoopy_scraper_logs:/app/logs   scoopy-verifier:latest   ./docker/start-verifier.sh
 ```
 
 Scoopy Scraper
 ```bash
-docker run -d   --name scoopy-scraper   --network scoopy_backend   --add-host=host.docker.internal:host-gateway   -e API_URL=http://scoopy-api:3000   -e VERIFIER_URL=http://scoopy-verifier:4000   -e SCRAPER_BATCH_DELAY_MS=3000   -e PLAYWRIGHTHEADLESS=True   -e PGHOST=host.docker.internal   -e PGPORT=$PGPORT   -e PGUSER=$PGUSER   -e PGPASSWORD=$PGPASSWORD   -e PGDATABASE=$PGDATABASE   -v scoopy_screenshots:/app/screenshots   -v scoopy_scraper_logs:/app/logs   scoopy-scraper:latest
+docker run -d   --name scoopy-scraper   --network scoopy_backend   --add-host=host.docker.internal:host-gateway   -e API_URL=http://scoopy-api:3000   -e VERIFIER_URL=http://scoopy-verifier:4000   -e SCRAPER_BATCH_DELAY_MS=3000   -e PLAYWRIGHTHEADLESS=True   -e PGHOST=host.docker.internal   -e PGPORT=$PGPORT   -e PGUSER=$PGUSER   -e PGPASSWORD=$PGPASSWORD   -e PGDATABASE=$PGDATABASE   -e ERROR_SCREENSHOT_DIR=/app/tmp/error-screenshots   -v scoopy_screenshots:/app/screenshots   -v "$PWD/scraper/tmp/error-screenshots:/app/tmp/error-screenshots"   -v scoopy_scraper_logs:/app/logs   scoopy-scraper:latest
 ```
 Scoopy Frontend
 ```bash

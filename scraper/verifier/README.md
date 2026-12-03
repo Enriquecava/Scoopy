@@ -12,6 +12,7 @@ Input:
 
 Output:
 - `Promise<string>` with the generated PNG filename after the screenshot is persisted to `scraper/tmp/screenshot`.
+- On failure, a diagnostic PNG is saved to `scraper/tmp/error-screenshots` before the browser closes.
 
 ## Entry Point
 
@@ -51,6 +52,11 @@ The verifier resolves the provider implementation using these ids:
 8. Persists it under `scraper/tmp/screenshot` and returns the generated filename.
 9. Always closes the browser in `finally`.
 
+When verification fails after a page has opened, the current page is captured
+before Chromium is closed. This also applies to verification timeouts. The
+diagnostic capture is separate from the successful result screenshot and is
+not returned to the API.
+
 ## Environment and Data Requirements
 
 Required database environment variables:
@@ -88,6 +94,9 @@ npx tsx -e "import { verifyProductExist } from './scraper/function/verifier.ts';
 ```
 
 This creates a screenshot file under `scraper/tmp/screenshot/` and prints its generated filename.
+Failure screenshots are written to `scraper/tmp/error-screenshots/`. In Docker
+Compose this same host folder is mounted into both scraper and verifier services.
+Set `ERROR_SCREENSHOT_DIR` to use a different local or container path.
 
 ## Common Failures
 

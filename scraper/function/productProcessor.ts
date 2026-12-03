@@ -9,7 +9,8 @@ import { UUID } from 'crypto';
 import {AMAZON_PROVIDER_ID,CARREFOUR_PROVIDER_ID, PRIMOR_PROVIDER_ID, DRUNI_PROVIDER_ID, EL_CORTE_INGLES_PROVIDER_ID} from '../utils/providers';
 import { carrefourScraper } from '../providers/carrefour';
 import { elCorteInglesScraper } from '../providers/elCorteIngles';
-import { closeLogger, LOG_EVENT, logger, normalizeLogError } from '../utils/logger';
+import { closeLogger, DEBUG_LOG_EVENT, LOG_EVENT, logger, normalizeLogError } from '../utils/logger';
+import { captureFailureScreenshots } from '../utils/errorScreenshots';
 
 const headless = process.env.PLAYWRIGHTHEADLESS === 'True' ? true : false;
 const MAX_SCRAPER_RETRIES = 3;
@@ -65,6 +66,23 @@ export async function scrapeAndStoreProductPrice(
       await closeScraperIncident({ provider_id, product_id, providers_product_id, asin, ssn: asin, listing_updated_at });
       return price;
     } catch (error) {
+      try {
+        await captureFailureScreenshots(context, {
+          source: 'scraper',
+          providerId: provider_id,
+          productId: asin,
+          attempt,
+        });
+      } catch (screenshotError) {
+        logger.error({
+          event: DEBUG_LOG_EVENT.SCREENSHOT_FAILED,
+          source: 'scraper',
+          provider_id,
+          product_id: asin,
+          attempt,
+          error: normalizeLogError(screenshotError),
+        }, 'Could not save scraper failure screenshot');
+      }
       await context.close();
       lastError = error;
       logger.warn({

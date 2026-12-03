@@ -31,6 +31,12 @@ export const VERIFIER_LOG_EVENT = {
   REQUEST_FAILED: 'verifier.server.request_failed',
 } as const;
 
+export const DEBUG_LOG_EVENT = {
+  SCREENSHOT_SAVED: 'debug.screenshot.saved',
+  SCREENSHOT_FAILED: 'debug.screenshot.failed',
+  SCREENSHOT_UNAVAILABLE: 'debug.screenshot.unavailable',
+} as const;
+
 export function normalizeLogError(error: unknown): Record<string, unknown> {
   if (error instanceof Error) {
     return {
