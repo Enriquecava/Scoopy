@@ -48,12 +48,24 @@ export function normalizePackagePrice(price: number, presentation: NormalizableP
   return Number.isFinite(normalizedPrice) ? normalizedPrice : null
 }
 
+export function priceForHistoryDisplay(
+  price: number,
+  presentation: NormalizablePresentation | undefined,
+  normalize: boolean,
+) {
+  if (!normalize) {
+    return price
+  }
+
+  return normalizePackagePrice(price, presentation) ?? price
+}
+
 export function priceHistoryForPresentation<T extends { product_presentation_id: number }>(
   history: readonly T[],
   presentationId: number | null,
 ) {
   return presentationId === null
-    ? []
+    ? [...history]
     : history.filter((entry) => entry.product_presentation_id === presentationId)
 }
 

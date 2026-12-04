@@ -274,15 +274,37 @@ class ProductsController < ApplicationController
 
   # GET /products/1/price_history
   def price_history
-    histories = @product.price_histories.order(created_at: :desc).as_json(
+    period = params[:period].presence || "15_days"
+    period_start = case period
+    when "15_days" then 15.days.ago
+    when "1_month" then 1.month.ago
+    when "3_months" then 3.months.ago
+    when "1_year" then 1.year.ago
+    when "all" then nil
+    else
+      render json: { error: "invalid period" }, status: :bad_request
+      return
+    end
+
+    history_scope = @product.price_histories
+    history_scope = history_scope.where(created_at: period_start..) if period_start
+    history_fields = {
       only: [:id, :price, :currency, :created_at, :provider_id, :providers_product_id, :product_presentation_id],
       methods: [:provider_name]
-    )
+    }
+    histories = history_scope.includes(:provider).order(created_at: :desc).as_json(**history_fields)
+    latest_prices = @product.price_histories
+      .where.not(providers_product_id: nil)
+      .select("DISTINCT ON (providers_product_id, product_presentation_id) price_histories.*")
+      .order(:providers_product_id, :product_presentation_id, created_at: :desc)
+      .includes(:provider)
+      .as_json(**history_fields)
 
     render json: {
       id: @product.id,
       name: @product.name,
-      price_history: histories
+      price_history: histories,
+      latest_prices: latest_prices
     }
   end
 
