@@ -12,7 +12,7 @@ import {
   priceForHistoryDisplay,
   priceHistoryForPresentation,
 } from '../utils/priceNormalization'
-import { downsamplePriceHistory } from '../utils/downsamplePriceHistory'
+import { downsamplePriceHistory, minimumPricePerWindow } from '../utils/downsamplePriceHistory'
 
 type ProviderProduct = {
   id: number
@@ -439,7 +439,8 @@ export function ProductDetailPage() {
           price: numericPrice,
         }]
       })
-    const sortedEntries = downsamplePriceHistory(chartHistory, historyPeriod)
+    const minimumPriceHistory = minimumPricePerWindow(chartHistory)
+    const sortedEntries = downsamplePriceHistory(minimumPriceHistory, historyPeriod)
       .map((entry) => ({
         timestamp: new Date(entry.created_at).getTime(),
         price: entry.price,

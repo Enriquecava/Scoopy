@@ -1,9 +1,12 @@
 type DatedPrice = {
   created_at: string
   price: number | string
+  provider?: string
 }
 
 export type PriceHistoryPeriod = '15_days' | '1_month' | '3_months' | '1_year' | 'all'
+
+export const DEFAULT_MINIMUM_PRICE_WINDOW_MS = 60 * 60 * 1000
 
 const DEFAULT_POINT_LIMITS: Record<PriceHistoryPeriod, number> = {
   '15_days': 120,
@@ -18,6 +21,38 @@ type TimedPrice<T> = {
   index: number
   timestamp: number
   price: number
+}
+
+export function minimumPricePerWindow<T extends DatedPrice>(
+  history: T[],
+  windowMs = DEFAULT_MINIMUM_PRICE_WINDOW_MS,
+): T[] {
+  if (!Number.isFinite(windowMs) || windowMs <= 0) {
+    throw new RangeError('Price history window must be a positive number of milliseconds')
+  }
+
+  const sortedHistory = history
+    .map((entry, index) => ({
+      entry,
+      index,
+      timestamp: new Date(entry.created_at).getTime(),
+      price: Number(entry.price),
+    }))
+    .filter(({ timestamp, price }) => Number.isFinite(timestamp) && Number.isFinite(price))
+    .sort((a, b) => a.timestamp - b.timestamp || a.index - b.index)
+
+  const minimumByWindow = new Map<number, TimedPrice<T>>()
+  sortedHistory.forEach((point) => {
+    const windowKey = Math.floor(point.timestamp / windowMs)
+    const currentMinimum = minimumByWindow.get(windowKey)
+    if (!currentMinimum || point.price < currentMinimum.price) {
+      minimumByWindow.set(windowKey, point)
+    }
+  })
+
+  return [...minimumByWindow.values()]
+    .sort((a, b) => a.timestamp - b.timestamp || a.index - b.index)
+    .map(({ entry }) => entry)
 }
 
 export function downsamplePriceHistory<T extends DatedPrice>(
@@ -119,9 +154,11 @@ function bucketExtremes<T>(points: TimedPrice<T>[], pointLimit: number) {
   return [points[0], points[mostExtremeIndex], points[points.length - 1]]
 }
 
-function removeRepeatedPrices<T>(points: TimedPrice<T>[]) {
+function removeRepeatedPrices<T extends DatedPrice>(points: TimedPrice<T>[]) {
   return points.filter((point, index) => (
-    index === 0 || !samePrice(point.price, points[index - 1].price)
+    index === 0 ||
+    !samePrice(point.price, points[index - 1].price) ||
+    point.entry.provider !== points[index - 1].entry.provider
   ))
 }
 
@@ -148,7 +185,7 @@ function mergeGroups<T>(groups: TimedPrice<T>[][], maximumGroupCount: number) {
   return mergedGroups
 }
 
-function downsampleToLimit<T>(points: TimedPrice<T>[], pointLimit: number) {
+function downsampleToLimit<T extends DatedPrice>(points: TimedPrice<T>[], pointLimit: number) {
   const bucketCount = Math.max(1, Math.floor(pointLimit / 4))
   const bucketSize = Math.ceil(points.length / bucketCount)
   const sampled: TimedPrice<T>[] = []

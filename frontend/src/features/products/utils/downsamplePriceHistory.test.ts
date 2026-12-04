@@ -1,5 +1,52 @@
 import { describe, expect, it } from 'vitest'
-import { downsamplePriceHistory } from './downsamplePriceHistory'
+import { downsamplePriceHistory, minimumPricePerWindow } from './downsamplePriceHistory'
+
+describe('minimumPricePerWindow', () => {
+  const history = [
+    { price: 5, provider: 'A', created_at: '2026-01-01T10:05:00.000Z' },
+    { price: 4, provider: 'B', created_at: '2026-01-01T10:50:00.000Z' },
+    { price: 7, provider: 'C', created_at: '2026-01-01T11:05:00.000Z' },
+  ]
+
+  it('keeps the cheapest provider observation in each hourly window', () => {
+    const minimums = minimumPricePerWindow(history)
+
+    expect(minimums.map(({ price, provider, created_at }) => [price, provider, created_at])).toEqual([
+      [4, 'B', '2026-01-01T10:50:00.000Z'],
+      [7, 'C', '2026-01-01T11:05:00.000Z'],
+    ])
+  })
+
+  it('allows the comparison window to be changed by the caller', () => {
+    const halfHourWindow = minimumPricePerWindow(history, 30 * 60 * 1000)
+
+    expect(halfHourWindow.map(({ price, provider }) => [price, provider])).toEqual([
+      [5, 'A'],
+      [4, 'B'],
+      [7, 'C'],
+    ])
+  })
+
+  it('keeps provider changes available to the chart tooltip when the minimum stays flat', () => {
+    const samePriceFromDifferentProviders = [
+      { price: 4, provider: 'A', created_at: '2026-01-01T10:05:00.000Z' },
+      { price: 4, provider: 'B', created_at: '2026-01-01T11:05:00.000Z' },
+    ]
+    const sampled = downsamplePriceHistory(
+      minimumPricePerWindow(samePriceFromDifferentProviders),
+      '15_days',
+    )
+
+    expect(sampled.map(({ price, provider }) => [price, provider])).toEqual([
+      [4, 'A'],
+      [4, 'B'],
+    ])
+  })
+
+  it('rejects invalid window lengths', () => {
+    expect(() => minimumPricePerWindow(history, 0)).toThrow(RangeError)
+  })
+})
 
 describe('downsamplePriceHistory', () => {
   it('keeps intraday price changes in short periods and removes only repeated runs', () => {
