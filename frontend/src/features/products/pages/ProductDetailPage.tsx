@@ -69,12 +69,12 @@ type ScraperIncident = {
 type ChartPoint = {
   x: number
   y: number
+  timestamp: number
   value: number
   price: number | string
   currency: string
   provider: string
   date: string
-  shortDate: string
   unit: string | null
 }
 
@@ -168,7 +168,7 @@ function formatDate(value: string, locale: string) {
   }).format(date)
 }
 
-function formatShortDate(value: string, locale: string) {
+function formatShortDate(value: string, locale: string, includeYear = false) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) {
     return value
@@ -177,6 +177,7 @@ function formatShortDate(value: string, locale: string) {
   return new Intl.DateTimeFormat(locale, {
     month: 'short',
     day: 'numeric',
+    ...(includeYear ? { year: 'numeric' as const } : {}),
     timeZone: 'UTC',
   }).format(date)
 }
@@ -432,7 +433,6 @@ export function ProductDetailPage() {
           currency: entry.currency ?? 'EUR',
           provider: entry.provider_name ?? 'Proveedor',
           date: formatDate(entry.created_at, locale),
-          shortDate: formatShortDate(entry.created_at, locale),
           unit: selectedPresentation === null && normalizedPrice !== null
             ? presentation?.unit_measure?.normalized_unit?.trim() ?? null
             : null,
@@ -446,7 +446,6 @@ export function ProductDetailPage() {
         currency: entry.currency ?? 'EUR',
         provider: entry.provider,
         date: formatDate(entry.created_at, locale),
-        shortDate: formatShortDate(entry.created_at, locale),
         unit: entry.unit,
         y: Number(entry.price),
       }))
@@ -470,28 +469,39 @@ export function ProductDetailPage() {
       return {
         x,
         y,
+        timestamp: entry.timestamp,
         value: entry.y,
         price: entry.price,
         currency: entry.currency,
         provider: entry.provider,
         date: entry.date,
-        shortDate: entry.shortDate,
         unit: entry.unit,
       } satisfies ChartPoint
     })
   }, [historyPeriod, locale, normalizedUnit, priceHistory, product?.presentations, selectedPresentation, selectedPresentationDetails])
 
-  const xAxisLabels = useMemo(() => {
-    const uniqueDatePoints = chartPoints.filter((point, index) => (
-      index === 0 || point.shortDate !== chartPoints[index - 1].shortDate
-    ))
-    if (uniqueDatePoints.length <= 6) return uniqueDatePoints
+  const xAxisTicks = useMemo(() => {
+    if (chartPoints.length === 0) return []
 
-    return Array.from({ length: 6 }, (_, index) => {
-      const pointIndex = Math.round((index * (uniqueDatePoints.length - 1)) / 5)
-      return uniqueDatePoints[pointIndex]
+    const firstTimestamp = chartPoints[0].timestamp
+    const lastTimestamp = chartPoints[chartPoints.length - 1].timestamp
+    const hasSingleTimestamp = firstTimestamp === lastTimestamp
+    const tickCount = hasSingleTimestamp ? 1 : 5
+    const includeYear = historyPeriod === '1_year' ||
+      historyPeriod === 'all' ||
+      new Date(firstTimestamp).getUTCFullYear() !== new Date(lastTimestamp).getUTCFullYear()
+
+    return Array.from({ length: tickCount }, (_, index) => {
+      const ratio = hasSingleTimestamp ? 0.5 : index / (tickCount - 1)
+      const timestamp = firstTimestamp + ratio * (lastTimestamp - firstTimestamp)
+      const x = CHART_LEFT + ratio * (CHART_RIGHT - CHART_LEFT)
+
+      return {
+        x,
+        label: formatShortDate(new Date(timestamp).toISOString(), locale, includeYear),
+      }
     })
-  }, [chartPoints])
+  }, [chartPoints, historyPeriod, locale])
 
   const chartPath = useMemo(() => chartPoints.map((point, index) => (
     index === 0 ? `M ${point.x} ${point.y}` : `H ${point.x} V ${point.y}`
@@ -504,10 +514,6 @@ export function ProductDetailPage() {
     const steps = remainingPoints.map((point) => `H ${point.x} V ${point.y}`).join(' ')
     return `M ${firstPoint.x} ${CHART_BOTTOM} V ${firstPoint.y} ${steps} V ${CHART_BOTTOM} Z`
   }, [chartPoints])
-
-  const xGridLines = Array.from({ length: 5 }, (_, index) => (
-    CHART_LEFT + (index * (CHART_RIGHT - CHART_LEFT)) / 4
-  ))
 
   const yDomain = useMemo(() => getYAxisDomain(chartPoints.map((point) => point.value)), [chartPoints])
   const valueRange = yDomain.max - yDomain.min || 1
@@ -831,12 +837,12 @@ export function ProductDetailPage() {
                           <stop offset="100%" stopColor="#06b6d4" stopOpacity="0.015" />
                         </linearGradient>
                       </defs>
-                    {xGridLines.map((x, index) => (
+                    {xAxisTicks.map((tick, index) => (
                       <line
                         key={`x-grid-${index}`}
-                        x1={x}
+                        x1={tick.x}
                         y1={CHART_TOP}
-                        x2={x}
+                        x2={tick.x}
                         y2={CHART_BOTTOM}
                         stroke="#cbd5e1"
                         strokeDasharray="1 6"
@@ -882,16 +888,22 @@ export function ProductDetailPage() {
                       </g>
                     ))}
 
-                    {xAxisLabels.map((point) => (
+                    {xAxisTicks.map((tick, index) => (
                       <text
-                        key={`x-label-${point.date}-${point.provider}-${point.x}`}
-                        x={point.x}
+                        key={`x-label-${index}`}
+                        x={tick.x}
                         y="214"
                         fill="#64748b"
                         fontSize="11"
-                        textAnchor="middle"
+                        textAnchor={
+                          xAxisTicks.length === 1 || (index > 0 && index < xAxisTicks.length - 1)
+                            ? 'middle'
+                            : index === 0
+                              ? 'start'
+                              : 'end'
+                        }
                       >
-                        {point.shortDate}
+                        {tick.label}
                       </text>
                     ))}
                     </svg>

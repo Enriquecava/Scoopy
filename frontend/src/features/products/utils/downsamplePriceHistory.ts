@@ -5,6 +5,14 @@ type DatedPrice = {
 
 export type PriceHistoryPeriod = '15_days' | '1_month' | '3_months' | '1_year' | 'all'
 
+const DEFAULT_POINT_LIMITS: Record<PriceHistoryPeriod, number> = {
+  '15_days': 120,
+  '1_month': 240,
+  '3_months': 60,
+  '1_year': 60,
+  all: 60,
+}
+
 type TimedPrice<T> = {
   entry: T
   index: number
@@ -15,7 +23,7 @@ type TimedPrice<T> = {
 export function downsamplePriceHistory<T extends DatedPrice>(
   history: T[],
   period: PriceHistoryPeriod,
-  maxPoints = 60,
+  maxPoints?: number,
 ): T[] {
   const sortedHistory = history
     .map((entry, index) => ({
@@ -29,54 +37,28 @@ export function downsamplePriceHistory<T extends DatedPrice>(
 
   if (sortedHistory.length === 0) return []
 
-  const pointLimit = Math.max(1, Math.floor(maxPoints))
-  const groups = groupByPeriod(sortedHistory, period, pointLimit)
-  const groupedPoints = period === '15_days'
-    ? groups.flatMap(dailyExtremes)
-    : groups.map((group) => group[group.length - 1])
-  const uniqueRuns = removeRepeatedPrices(groupedPoints)
+  const pointLimit = Math.max(1, Math.floor(maxPoints ?? DEFAULT_POINT_LIMITS[period]))
 
-  if (uniqueRuns.length <= pointLimit) {
-    return uniqueRuns.map(({ entry }) => entry)
-  }
-  if (pointLimit === 1) {
-    return [uniqueRuns[0].entry]
-  }
-  if (period !== '15_days') {
-    const bucketSize = Math.ceil(uniqueRuns.length / pointLimit)
-    const sampled: T[] = []
-    for (let start = 0; start < uniqueRuns.length; start += bucketSize) {
-      sampled.push(uniqueRuns[Math.min(start + bucketSize, uniqueRuns.length) - 1].entry)
-    }
-    return sampled
+  if (period === '15_days' || period === '1_month') {
+    const uniqueRuns = removeRepeatedPrices(sortedHistory)
+    const displayedPoints = uniqueRuns.length > pointLimit
+      ? downsampleToLimit(uniqueRuns, pointLimit)
+      : uniqueRuns
+    return displayedPoints.map(({ entry }) => entry)
   }
 
-  const bucketCount = Math.max(1, Math.floor(pointLimit / 2))
-  const bucketSize = Math.ceil(uniqueRuns.length / bucketCount)
-  const sampled: typeof uniqueRuns = []
+  const maximumBucketCount = Math.max(1, Math.floor(pointLimit / 4))
+  const periodGroups = groupByPeriod(sortedHistory, period, maximumBucketCount)
+  const buckets = mergeGroups(periodGroups, maximumBucketCount)
+  const representatives = buckets.flatMap((bucket) => bucketExtremes(bucket, pointLimit))
+  const chronologicalPoints = representatives
+    .sort((a, b) => a.timestamp - b.timestamp || a.index - b.index)
+  const uniqueRuns = removeRepeatedPrices(chronologicalPoints)
 
-  for (let start = 0; start < uniqueRuns.length; start += bucketSize) {
-    const bucket = uniqueRuns.slice(start, start + bucketSize)
-    let minIndex = 0
-    let maxIndex = 0
-
-    bucket.forEach((point, index) => {
-      if (point.price < bucket[minIndex].price) minIndex = index
-      if (point.price > bucket[maxIndex].price) maxIndex = index
-    })
-
-    const selectedIndexes = [...new Set([minIndex, maxIndex])].sort((a, b) => a - b)
-    selectedIndexes.forEach((index) => sampled.push(bucket[index]))
-  }
-
-  return removeRepeatedPrices(sampled).map(({ entry }) => entry)
+  return uniqueRuns.map(({ entry }) => entry)
 }
 
-function groupByPeriod<T>(points: TimedPrice<T>[], period: PriceHistoryPeriod, pointLimit: number) {
-  if (period === '15_days' || period === '1_month') {
-    return groupByKey(points, (point) => new Date(point.timestamp).toISOString().slice(0, 10))
-  }
-
+function groupByPeriod<T>(points: TimedPrice<T>[], period: PriceHistoryPeriod, maximumBucketCount: number) {
   if (period === '3_months') {
     return groupByKey(points, (point) => {
       const date = new Date(point.timestamp)
@@ -86,7 +68,7 @@ function groupByPeriod<T>(points: TimedPrice<T>[], period: PriceHistoryPeriod, p
     })
   }
 
-  const monthsPerBucket = period === '1_year' ? 1 : adaptiveMonthsPerBucket(points, pointLimit)
+  const monthsPerBucket = period === '1_year' ? 1 : adaptiveMonthsPerBucket(points, maximumBucketCount)
   return groupByKey(points, (point) => {
     const date = new Date(point.timestamp)
     const monthIndex = date.getUTCFullYear() * 12 + date.getUTCMonth()
@@ -105,7 +87,9 @@ function groupByKey<T>(points: TimedPrice<T>[], keyFor: (point: TimedPrice<T>) =
   return Array.from(groups.values())
 }
 
-function dailyExtremes<T>(points: TimedPrice<T>[]) {
+function bucketExtremes<T>(points: TimedPrice<T>[], pointLimit: number) {
+  if (points.length <= 1) return points
+
   let minIndex = 0
   let maxIndex = 0
 
@@ -114,9 +98,25 @@ function dailyExtremes<T>(points: TimedPrice<T>[]) {
     if (point.price > points[maxIndex].price) maxIndex = index
   })
 
-  return [...new Set([minIndex, maxIndex])]
+  const selectedIndexes = [...new Set([0, minIndex, maxIndex, points.length - 1])]
     .sort((a, b) => a - b)
-    .map((index) => points[index])
+
+  if (selectedIndexes.length <= pointLimit) {
+    return selectedIndexes.map((index) => points[index])
+  }
+  if (pointLimit === 1) return [points[0]]
+  if (pointLimit === 2) return [points[0], points[points.length - 1]]
+
+  const interiorIndexes = selectedIndexes.filter(
+    (index) => index !== 0 && index !== points.length - 1,
+  )
+  const mostExtremeIndex = interiorIndexes.reduce((bestIndex, index) => {
+    const bestDeviation = Math.abs(points[bestIndex].price - points[0].price)
+    const deviation = Math.abs(points[index].price - points[0].price)
+    return deviation > bestDeviation ? index : bestIndex
+  }, interiorIndexes[0])
+
+  return [points[0], points[mostExtremeIndex], points[points.length - 1]]
 }
 
 function removeRepeatedPrices<T>(points: TimedPrice<T>[]) {
@@ -125,7 +125,7 @@ function removeRepeatedPrices<T>(points: TimedPrice<T>[]) {
   ))
 }
 
-function adaptiveMonthsPerBucket<T>(points: TimedPrice<T>[], pointLimit: number) {
+function adaptiveMonthsPerBucket<T>(points: TimedPrice<T>[], maximumBucketCount: number) {
   const monthsByBucket = [1, 3, 12, 36, 120, 360, 1_080, 3_240]
 
   return monthsByBucket.find((months) => {
@@ -133,8 +133,31 @@ function adaptiveMonthsPerBucket<T>(points: TimedPrice<T>[], pointLimit: number)
       const date = new Date(point.timestamp)
       return Math.floor((date.getUTCFullYear() * 12 + date.getUTCMonth()) / months)
     }))
-    return keys.size <= pointLimit
+    return keys.size <= maximumBucketCount
   }) ?? monthsByBucket[monthsByBucket.length - 1]
+}
+
+function mergeGroups<T>(groups: TimedPrice<T>[][], maximumGroupCount: number) {
+  if (groups.length <= maximumGroupCount) return groups
+
+  const groupSize = Math.ceil(groups.length / maximumGroupCount)
+  const mergedGroups: TimedPrice<T>[][] = []
+  for (let start = 0; start < groups.length; start += groupSize) {
+    mergedGroups.push(groups.slice(start, start + groupSize).flat())
+  }
+  return mergedGroups
+}
+
+function downsampleToLimit<T>(points: TimedPrice<T>[], pointLimit: number) {
+  const bucketCount = Math.max(1, Math.floor(pointLimit / 4))
+  const bucketSize = Math.ceil(points.length / bucketCount)
+  const sampled: TimedPrice<T>[] = []
+
+  for (let start = 0; start < points.length; start += bucketSize) {
+    sampled.push(...bucketExtremes(points.slice(start, start + bucketSize), pointLimit))
+  }
+
+  return removeRepeatedPrices(sampled)
 }
 
 function samePrice(left: number, right: number) {

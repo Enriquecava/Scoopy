@@ -139,7 +139,7 @@ export const products = {
       oneMonth: '1 mes',
       threeMonths: '3 meses',
       oneYear: '1 año',
-      all: 'Todo',
+      all: 'Histórico',
     },
     historyLoadError: 'No se pudo cargar el historial de precios.',
     groupedPriceMovement: 'Variación de precios',
