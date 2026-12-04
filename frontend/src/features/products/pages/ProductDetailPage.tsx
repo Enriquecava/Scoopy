@@ -9,8 +9,10 @@ import {
   latestPricesByListingPresentation,
   listingPresentationPriceKey,
   normalizePackagePrice,
+  priceForHistoryDisplay,
   priceHistoryForPresentation,
 } from '../utils/priceNormalization'
+import { downsamplePriceHistory, minimumPricePerWindow } from '../utils/downsamplePriceHistory'
 
 type ProviderProduct = {
   id: number
@@ -53,6 +55,7 @@ type PriceHistoryPayload = {
   id: string | number
   name: string
   price_history: PriceHistoryItem[]
+  latest_prices: PriceHistoryItem[]
 }
 
 type ScraperIncident = {
@@ -66,18 +69,31 @@ type ScraperIncident = {
 type ChartPoint = {
   x: number
   y: number
+  timestamp: number
   value: number
   price: number | string
   currency: string
   provider: string
   date: string
-  shortDate: string
+  unit: string | null
+}
+
+type HistoryPeriod = '15_days' | '1_month' | '3_months' | '1_year' | 'all'
+
+type PriceHistoryResult = {
+  productId: string
+  period: HistoryPeriod
+  history: PriceHistoryItem[]
+  latestPrices: PriceHistoryItem[]
+  error: boolean
 }
 
 type YAxisDomain = {
   min: number
   max: number
 }
+
+const EMPTY_PRICE_HISTORY: PriceHistoryItem[] = []
 
 function providerProductKey(provider: ProviderProduct, index = 0) {
   if (provider.id != null) return String(provider.id)
@@ -152,7 +168,7 @@ function formatDate(value: string, locale: string) {
   }).format(date)
 }
 
-function formatShortDate(value: string, locale: string) {
+function formatShortDate(value: string, locale: string, includeYear = false) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) {
     return value
@@ -161,6 +177,7 @@ function formatShortDate(value: string, locale: string) {
   return new Intl.DateTimeFormat(locale, {
     month: 'short',
     day: 'numeric',
+    ...(includeYear ? { year: 'numeric' as const } : {}),
     timeZone: 'UTC',
   }).format(date)
 }
@@ -171,6 +188,16 @@ function formatCurrency(value: number, locale: string, currency = 'EUR') {
     currency,
     maximumFractionDigits: 2,
   }).format(value)
+}
+
+function formatCurrencySymbol(locale: string, currency = 'EUR') {
+  return new Intl.NumberFormat(locale, { style: 'currency', currency })
+    .formatToParts(0)
+    .find((part) => part.type === 'currency')?.value ?? currency
+}
+
+function formatAxisNumber(value: number, locale: string) {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(value)
 }
 
 function formatNormalizedCurrency(value: number, locale: string, currency = 'EUR') {
@@ -194,7 +221,8 @@ export function ProductDetailPage() {
   const { isAuthenticated, role } = useAuth()
   const { t, locale } = useTranslation()
   const [product, setProduct] = useState<ProductDetail | null>(null)
-  const [allPriceHistory, setPriceHistory] = useState<PriceHistoryItem[]>([])
+  const [historyResult, setHistoryResult] = useState<PriceHistoryResult | null>(null)
+  const [historyPeriod, setHistoryPeriod] = useState<HistoryPeriod>('15_days')
   const [selectedPresentation, setSelectedPresentation] = useState<number | null>(null)
   const [scraperIncidents, setScraperIncidents] = useState<ScraperIncident[]>([])
   const [activePoint, setActivePoint] = useState<ChartPoint | null>(null)
@@ -206,6 +234,13 @@ export function ProductDetailPage() {
   const [actionMessage, setActionMessage] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
+  const currentHistoryResult = historyResult && historyResult.productId === id && historyResult.period === historyPeriod
+    ? historyResult
+    : null
+  const allPriceHistory = currentHistoryResult?.history ?? EMPTY_PRICE_HISTORY
+  const latestPrices = currentHistoryResult?.latestPrices ?? EMPTY_PRICE_HISTORY
+  const historyLoading = currentHistoryResult === null
+  const historyError = currentHistoryResult?.error ?? false
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -221,20 +256,14 @@ export function ProductDetailPage() {
 
     const loadProductDetail = async () => {
       try {
-        const [productResponse, historyResponse] = await Promise.all([
-          apiClient.get(`/products/${id}`),
-          apiClient.get(`/products/${id}/price_history`),
-        ])
+        const productResponse = await apiClient.get(`/products/${id}`)
 
         const productPayload = productResponse.data as ProductDetail
-        const historyPayload = historyResponse.data as PriceHistoryPayload
 
         setProduct(productPayload)
         setSelectedPresentation(null)
         setEditName(productPayload.name)
         setEditProviders(productPayload.providers_products ?? [])
-        setPriceHistory(Array.isArray(historyPayload.price_history) ? historyPayload.price_history : [])
-
         try {
           const incidentsResponse = await apiClient.get(`/products/${id}/incidents`)
           setScraperIncidents(Array.isArray(incidentsResponse.data) ? incidentsResponse.data : [])
@@ -250,6 +279,36 @@ export function ProductDetailPage() {
 
     void loadProductDetail()
   }, [id, isAuthenticated, navigate])
+
+  useEffect(() => {
+    if (!isAuthenticated || !id) {
+      return
+    }
+
+    let cancelled = false
+    apiClient.get(`/products/${id}/price_history`, { params: { period: historyPeriod } })
+      .then(({ data }) => {
+        if (!cancelled) {
+          const historyPayload = data as PriceHistoryPayload
+          setHistoryResult({
+            productId: id,
+            period: historyPeriod,
+            history: Array.isArray(historyPayload.price_history) ? historyPayload.price_history : [],
+            latestPrices: Array.isArray(historyPayload.latest_prices) ? historyPayload.latest_prices : [],
+            error: false,
+          })
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHistoryResult({ productId: id, period: historyPeriod, history: [], latestPrices: [], error: true })
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [historyPeriod, id, isAuthenticated])
 
   const startEditing = () => {
     if (!product) return
@@ -321,12 +380,23 @@ export function ProductDetailPage() {
   }, [locale, priceHistory])
 
   const latestPriceByProvider = useMemo(
-    () => latestPricesByListingPresentation(allPriceHistory),
-    [allPriceHistory],
+    () => latestPricesByListingPresentation(latestPrices),
+    [latestPrices],
   )
 
   const selectedPresentationDetails = product?.presentations.find((presentation) => presentation.id === selectedPresentation)
-  const normalizedUnit = selectedPresentationDetails?.unit_measure?.normalized_unit ?? null
+  const normalizedUnits = new Set(
+    (product?.presentations ?? [])
+      .filter((presentation) => normalizePackagePrice(1, presentation) !== null)
+      .map((presentation) => presentation.unit_measure?.normalized_unit?.trim())
+      .filter((unit): unit is string => Boolean(unit)),
+  )
+  const normalizedUnit = selectedPresentation === null
+    ? normalizedUnits.size === 1 ? [...normalizedUnits][0] : null
+    : null
+  const chartAxisLegend = normalizedUnit
+    ? `${formatCurrencySymbol(locale)}/${normalizedUnit}`
+    : `${selectedPresentation === null ? t('products.detail.normalizedPrice') : t('products.detail.packagePrice')} · ${formatCurrencySymbol(locale)}`
   const previousIncidents = useMemo(() => {
     if (!product) {
       return []
@@ -342,38 +412,44 @@ export function ProductDetailPage() {
   }, [product, scraperIncidents, selectedPresentation])
 
   const chartPoints = useMemo(() => {
-    const groupedEntries = new Map<string, { entry: PriceHistoryItem; numericPrice: number }>()
-
-    const sortedHistory = [...priceHistory].sort(
-      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-    )
-
-    sortedHistory.forEach((entry) => {
-      const packagePrice = Number.parseFloat(String(entry.price))
-      if (!Number.isFinite(packagePrice)) {
-        return
-      }
-
-      const numericPrice = normalizePackagePrice(packagePrice, selectedPresentationDetails) ?? packagePrice
-      const dayKey = new Date(entry.created_at).toISOString().slice(0, 10)
-      const current = groupedEntries.get(dayKey)
-
-      if (!current || numericPrice < current.numericPrice) {
-        groupedEntries.set(dayKey, { entry, numericPrice })
-      }
-    })
-
-    const sortedEntries = Array.from(groupedEntries.entries())
-      .map(([dayKey, { entry, numericPrice }]) => ({
-        dayKey,
+    const chartHistory = priceHistory
+      .flatMap((entry) => {
+        const packagePrice = Number.parseFloat(String(entry.price))
+        const presentation = selectedPresentation === null
+          ? product?.presentations.find((item) => item.id === entry.product_presentation_id)
+          : selectedPresentationDetails
+        const normalizedPrice = normalizePackagePrice(packagePrice, presentation)
+        if (
+          selectedPresentation === null &&
+          normalizedUnit &&
+          (normalizedPrice === null || presentation?.unit_measure?.normalized_unit?.trim() !== normalizedUnit)
+        ) {
+          return []
+        }
+        const numericPrice = priceForHistoryDisplay(packagePrice, presentation, selectedPresentation === null)
+        return [{
+          created_at: entry.created_at,
+          timestamp: new Date(entry.created_at).getTime(),
+          currency: entry.currency ?? 'EUR',
+          provider: entry.provider_name ?? 'Proveedor',
+          date: formatDate(entry.created_at, locale),
+          unit: selectedPresentation === null && normalizedPrice !== null
+            ? presentation?.unit_measure?.normalized_unit?.trim() ?? null
+            : null,
+          price: numericPrice,
+        }]
+      })
+    const minimumPriceHistory = minimumPricePerWindow(chartHistory)
+    const sortedEntries = downsamplePriceHistory(minimumPriceHistory, historyPeriod)
+      .map((entry) => ({
+        timestamp: new Date(entry.created_at).getTime(),
         price: entry.price,
         currency: entry.currency ?? 'EUR',
-        provider: entry.provider_name ?? 'Proveedor',
+        provider: entry.provider,
         date: formatDate(entry.created_at, locale),
-        shortDate: formatShortDate(entry.created_at, locale),
-        y: numericPrice,
+        unit: entry.unit,
+        y: Number(entry.price),
       }))
-      .sort((a, b) => new Date(a.dayKey).getTime() - new Date(b.dayKey).getTime())
 
     if (sortedEntries.length === 0) {
       return [] as ChartPoint[]
@@ -381,26 +457,64 @@ export function ProductDetailPage() {
 
     const domain = getYAxisDomain(sortedEntries.map((item) => item.y))
     const range = domain.max - domain.min || 1
-    const step =
-      sortedEntries.length > 1 ? (CHART_RIGHT - CHART_LEFT) / (sortedEntries.length - 1) : 0
+    const firstTimestamp = sortedEntries[0].timestamp
+    const timeRange = sortedEntries[sortedEntries.length - 1].timestamp - firstTimestamp
 
-    return sortedEntries.map((entry, index) => {
-      const x = sortedEntries.length > 1 ? CHART_LEFT + index * step : (CHART_LEFT + CHART_RIGHT) / 2
+    return sortedEntries.map((entry) => {
+      const x = timeRange > 0
+        ? CHART_LEFT + ((entry.timestamp - firstTimestamp) / timeRange) * (CHART_RIGHT - CHART_LEFT)
+        : (CHART_LEFT + CHART_RIGHT) / 2
       const normalized = (entry.y - domain.min) / range
       const y = CHART_BOTTOM - normalized * (CHART_BOTTOM - CHART_TOP)
 
       return {
         x,
         y,
+        timestamp: entry.timestamp,
         value: entry.y,
         price: entry.price,
         currency: entry.currency,
         provider: entry.provider,
         date: entry.date,
-        shortDate: entry.shortDate,
+        unit: entry.unit,
       } satisfies ChartPoint
     })
-  }, [locale, priceHistory, selectedPresentationDetails])
+  }, [historyPeriod, locale, normalizedUnit, priceHistory, product?.presentations, selectedPresentation, selectedPresentationDetails])
+
+  const xAxisTicks = useMemo(() => {
+    if (chartPoints.length === 0) return []
+
+    const firstTimestamp = chartPoints[0].timestamp
+    const lastTimestamp = chartPoints[chartPoints.length - 1].timestamp
+    const hasSingleTimestamp = firstTimestamp === lastTimestamp
+    const tickCount = hasSingleTimestamp ? 1 : 5
+    const includeYear = historyPeriod === '1_year' ||
+      historyPeriod === 'all' ||
+      new Date(firstTimestamp).getUTCFullYear() !== new Date(lastTimestamp).getUTCFullYear()
+
+    return Array.from({ length: tickCount }, (_, index) => {
+      const ratio = hasSingleTimestamp ? 0.5 : index / (tickCount - 1)
+      const timestamp = firstTimestamp + ratio * (lastTimestamp - firstTimestamp)
+      const x = CHART_LEFT + ratio * (CHART_RIGHT - CHART_LEFT)
+
+      return {
+        x,
+        label: formatShortDate(new Date(timestamp).toISOString(), locale, includeYear),
+      }
+    })
+  }, [chartPoints, historyPeriod, locale])
+
+  const chartPath = useMemo(() => chartPoints.map((point, index) => (
+    index === 0 ? `M ${point.x} ${point.y}` : `H ${point.x} V ${point.y}`
+  )).join(' '), [chartPoints])
+
+  const chartAreaPath = useMemo(() => {
+    if (chartPoints.length === 0) return ''
+
+    const [firstPoint, ...remainingPoints] = chartPoints
+    const steps = remainingPoints.map((point) => `H ${point.x} V ${point.y}`).join(' ')
+    return `M ${firstPoint.x} ${CHART_BOTTOM} V ${firstPoint.y} ${steps} V ${CHART_BOTTOM} Z`
+  }, [chartPoints])
 
   const yDomain = useMemo(() => getYAxisDomain(chartPoints.map((point) => point.value)), [chartPoints])
   const valueRange = yDomain.max - yDomain.min || 1
@@ -408,10 +522,7 @@ export function ProductDetailPage() {
     const ratio = index / 4
     const value = yDomain.max - ratio * valueRange
     const y = CHART_TOP + ratio * (CHART_BOTTOM - CHART_TOP)
-    const formattedValue = normalizedUnit
-      ? formatNormalizedCurrency(value, locale, 'EUR')
-      : formatCurrency(value, locale, 'EUR')
-    const label = `${formattedValue}${normalizedUnit ? `/${normalizedUnit}` : ''}`
+    const label = formatAxisNumber(value, locale)
 
     return { label, y }
   })
@@ -671,13 +782,46 @@ export function ProductDetailPage() {
               <TrendingUp className="h-5 w-5 text-cyan-400" />
               <h3 className="text-xl font-semibold">{t('products.detail.priceHistory')}</h3>
             </div>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <span className="text-sm text-slate-400">{t('products.detail.historyPeriod')}</span>
+              <div role="group" aria-label={t('products.detail.historyPeriod')} className="flex flex-wrap gap-1.5">
+                {([
+                  ['15_days', t('products.detail.periods.15Days')],
+                  ['1_month', t('products.detail.periods.oneMonth')],
+                  ['3_months', t('products.detail.periods.threeMonths')],
+                  ['1_year', t('products.detail.periods.oneYear')],
+                  ['all', t('products.detail.periods.all')],
+                ] as const).map(([period, label]) => (
+                  <button
+                    key={period}
+                    type="button"
+                    aria-pressed={historyPeriod === period}
+                    onClick={() => {
+                      setActivePoint(null)
+                      setHistoryPeriod(period)
+                    }}
+                    className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                      historyPeriod === period
+                        ? 'border-cyan-400 bg-cyan-500 text-white shadow-sm shadow-cyan-500/20'
+                        : 'border-white/10 bg-slate-900/60 text-slate-300 hover:border-cyan-400/40 hover:text-cyan-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-            {chartPoints.length > 0 ? (
-              <div className="scoopy-inset mt-6 p-5">
-                <div className="scoopy-card mb-4 flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm text-slate-300">
+            {historyLoading ? (
+              <p className="mt-4 text-sm text-slate-400">{t('common.loading')}</p>
+            ) : historyError ? (
+              <p className="mt-4 text-sm text-rose-300">{t('products.detail.historyLoadError')}</p>
+            ) : chartPoints.length > 0 ? (
+              <div className="mt-6 rounded-2xl border border-white/10 bg-slate-950/35 p-4 sm:p-5">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-900/60 px-4 py-3 text-sm text-slate-300">
                   <div>
-                    <span className="font-medium text-slate-100">{t('products.detail.dailyMinimum')}</span>
-                    <p className="mt-1 text-xs text-slate-400">{t('products.detail.refreshCadence')}</p>
+                    <span className="font-medium text-slate-100">{t('products.detail.groupedPriceMovement')}</span>
+                    <p className="mt-1 text-xs text-slate-400">{t('products.detail.groupedPriceMovementHint')}</p>
                   </div>
                   <div className="text-right">
                     <p className="text-slate-100">{t('products.detail.lastUpdated')}: {lastFetchedAt ?? '—'}</p>
@@ -686,72 +830,89 @@ export function ProductDetailPage() {
                 </div>
 
                 <div className="relative">
-                  <svg viewBox="0 0 620 220" preserveAspectRatio="none" className="h-64 w-full">
-                    <line x1={CHART_LEFT} y1={CHART_BOTTOM} x2={CHART_RIGHT} y2={CHART_BOTTOM} stroke="rgba(148,163,184,0.35)" strokeWidth="1" />
-                    <line x1={CHART_LEFT} y1={CHART_TOP} x2={CHART_LEFT} y2={CHART_BOTTOM} stroke="rgba(148,163,184,0.35)" strokeWidth="1" />
-
-                    {yAxisTicks.map((tick, index) => (
-                      <g key={`y-axis-tick-${index}`}>
-                        <line x1={CHART_LEFT} y1={tick.y} x2={CHART_RIGHT} y2={tick.y} stroke="rgba(148,163,184,0.16)" strokeDasharray="4 4" />
-                        <text x="38" y={tick.y + 4} fill="#94a3b8" fontSize="10" textAnchor="end">
-                          {tick.label}
-                        </text>
-                      </g>
+                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 px-2 pt-3 pb-1 shadow-inner shadow-slate-200/50 sm:px-4">
+                    <svg viewBox="0 0 620 220" preserveAspectRatio="none" className="h-64 w-full">
+                      <defs>
+                        <linearGradient id="price-history-area-gradient" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.18" />
+                          <stop offset="100%" stopColor="#06b6d4" stopOpacity="0.015" />
+                        </linearGradient>
+                      </defs>
+                    {xAxisTicks.map((tick, index) => (
+                      <line
+                        key={`x-grid-${index}`}
+                        x1={tick.x}
+                        y1={CHART_TOP}
+                        x2={tick.x}
+                        y2={CHART_BOTTOM}
+                        stroke="#cbd5e1"
+                        strokeDasharray="1 6"
+                        strokeLinecap="round"
+                      />
                     ))}
 
-                    {chartPoints.map((point, index) => {
-                      const nextPoint = chartPoints[index + 1]
-                      if (!nextPoint) {
-                        return null
-                      }
+                    {yAxisTicks.map((tick, index) => (
+                      <text
+                        key={`y-axis-tick-${index}`}
+                        x={CHART_LEFT - 8}
+                        y={tick.y + 4}
+                        fill="#64748b"
+                        fontSize="9"
+                        textAnchor="end"
+                      >
+                        {tick.label}
+                      </text>
+                    ))}
 
-                      return (
-                        <line
-                          key={`line-${point.date}-${point.provider}`}
-                          x1={point.x}
-                          y1={point.y}
-                          x2={nextPoint.x}
-                          y2={nextPoint.y}
-                          stroke="#22d3ee"
-                          strokeWidth="3"
-                          strokeLinecap="round"
-                        />
-                      )
-                    })}
+                    <path d={chartAreaPath} fill="url(#price-history-area-gradient)" />
+                    <path
+                      d={chartPath}
+                      fill="none"
+                      stroke="#0891b2"
+                      strokeWidth="2.75"
+                      strokeLinejoin="miter"
+                    />
 
                     {chartPoints.map((point) => (
                       <g key={`${point.date}-${point.provider}-${point.x}`}>
                         <circle
                           cx={point.x}
                           cy={point.y}
-                          r="8"
-                          fill="#f8fafc"
-                          stroke="#22d3ee"
-                          strokeWidth="3"
+                          r="10"
+                          fill="transparent"
+                          stroke="transparent"
                           className="cursor-pointer"
+                          aria-label={`${point.provider}, ${point.date}`}
                           onMouseEnter={() => setActivePoint(point)}
                           onMouseLeave={() => setActivePoint(null)}
                         />
                       </g>
                     ))}
 
-                    {chartPoints.map((point) => (
+                    {xAxisTicks.map((tick, index) => (
                       <text
-                        key={`x-label-${point.date}-${point.provider}`}
-                        x={point.x}
+                        key={`x-label-${index}`}
+                        x={tick.x}
                         y="214"
-                        fill="#94a3b8"
+                        fill="#64748b"
                         fontSize="11"
-                        textAnchor="middle"
+                        textAnchor={
+                          xAxisTicks.length === 1 || (index > 0 && index < xAxisTicks.length - 1)
+                            ? 'middle'
+                            : index === 0
+                              ? 'start'
+                              : 'end'
+                        }
                       >
-                        {point.shortDate}
+                        {tick.label}
                       </text>
                     ))}
-                  </svg>
+                    </svg>
+                  </div>
 
                   {activePoint ? (
                     <div
-                      className="pointer-events-none absolute z-10 max-w-56 rounded-lg border border-cyan-400/40 bg-slate-900/95 px-3 py-2 text-xs text-slate-100 shadow-xl"
+                      className="pointer-events-none absolute z-10 max-w-56 rounded-lg border border-cyan-200 bg-white/95 px-3 py-2 text-xs text-slate-800 shadow-xl shadow-slate-900/15"
                       style={{
                         left: `${(activePoint.x / CHART_WIDTH) * 100}%`,
                         top: `calc(${(activePoint.y / CHART_HEIGHT) * 100}% - 8px)`,
@@ -762,23 +923,25 @@ export function ProductDetailPage() {
                       }}
                     >
                       <p className="font-semibold">
-                        {normalizedUnit
+                        {activePoint.unit
                           ? formatNormalizedCurrency(activePoint.value, locale, activePoint.currency || 'EUR')
                           : formatCurrency(activePoint.value, locale, activePoint.currency || 'EUR')}
-                        {normalizedUnit ? `/${normalizedUnit}` : ''}
+                        {activePoint.unit ? `/${activePoint.unit}` : ''}
                       </p>
                       <p>{activePoint.provider}</p>
-                      <p className="text-slate-400">{activePoint.date}</p>
+                      <p className="text-slate-500">{activePoint.date}</p>
                     </div>
                   ) : null}
                 </div>
+                <div className="mt-3 flex justify-center">
+                  <span className="inline-flex items-center gap-2 rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-xs font-medium text-cyan-900">
+                    <span className="h-2 w-2 rounded-full bg-cyan-600" />
+                    {chartAxisLegend}
+                  </span>
+                </div>
               </div>
             ) : (
-              <p className="mt-4 text-sm text-slate-400">
-                {selectedPresentation === null
-                  ? t('products.detail.selectPresentationHistory')
-                  : t('products.detail.noHistory')}
-              </p>
+              <p className="mt-4 text-sm text-slate-400">{t('products.detail.noHistory')}</p>
             )}
           </section>
         </>

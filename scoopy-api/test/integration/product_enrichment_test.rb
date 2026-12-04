@@ -88,6 +88,68 @@ class ProductEnrichmentTest < ActionDispatch::IntegrationTest
     assert_response :conflict
   end
 
+  test "price history can be limited to a supported period" do
+    prices = {
+      recent: 14.days.ago,
+      month: 25.days.ago,
+      quarter: 2.months.ago,
+      year: 6.months.ago,
+      older: 2.years.ago
+    }.to_h do |name, created_at|
+      [name, PriceHistory.create!(
+        product: @product,
+        provider: @provider,
+        providers_product: @listing,
+        price: 10,
+        currency: "EUR",
+        created_at: created_at
+      ).id]
+    end
+    old_listing = @product.providers_products.create!(
+      provider: @provider,
+      ssn: "old-history-listing",
+      product_presentation: @listing.product_presentation
+    )
+    old_listing_price = PriceHistory.create!(
+      product: @product,
+      provider: @provider,
+      providers_product: old_listing,
+      price: 77,
+      currency: "EUR",
+      created_at: 20.days.ago
+    )
+
+    {
+      nil => [:recent, :month],
+      "15_days" => [:recent, :month],
+      "1_month" => [:month, :quarter],
+      "3_months" => [:quarter, :year],
+      "1_year" => [:year, :older],
+      "all" => [:older, nil]
+    }.each do |period, (included, excluded)|
+      params = period ? { period: period } : {}
+      get "/products/#{@product.id}/price_history", params: params, headers: @user_headers
+      assert_response :success
+      history_ids = response.parsed_body.fetch("price_history").pluck("id")
+      assert_includes history_ids, prices.fetch(included)
+      assert_not_includes history_ids, prices.fetch(excluded) if excluded
+      if period == "15_days"
+        refute_includes history_ids, old_listing_price.id
+        latest_price = response.parsed_body.fetch("latest_prices").find do |entry|
+          entry.fetch("providers_product_id") == old_listing.id
+        end
+        assert_equal old_listing_price.id, latest_price.fetch("id")
+      end
+    end
+  end
+
+  test "price history rejects unsupported periods" do
+    get "/products/#{@product.id}/price_history", params: { period: "forever" }, headers: @user_headers
+
+    assert_response :bad_request, response.body
+    assert_equal "invalid period", response.parsed_body.fetch("error")
+  end
+
   test "reassigning a listing preserves its historical prices and incidents" do
     measure = UnitMeasure.create!(name: "ml")
     presentation = @product.product_presentations.create!(unit: Unit.create!(value: 500), unit_measure: measure)

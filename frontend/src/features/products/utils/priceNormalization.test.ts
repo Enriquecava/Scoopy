@@ -3,6 +3,7 @@ import {
   latestPricesByListingPresentation,
   listingPresentationPriceKey,
   normalizePackagePrice,
+  priceForHistoryDisplay,
   priceHistoryForPresentation,
 } from './priceNormalization'
 
@@ -61,6 +62,19 @@ describe('normalizePackagePrice', () => {
   })
 })
 
+describe('priceForHistoryDisplay', () => {
+  it('normalizes prices in the all-presentations view and keeps package prices in a selected presentation', () => {
+    const packagePresentation = presentation('800', 'mass', '0.001', 'kg')
+
+    expect(priceForHistoryDisplay(2.4, packagePresentation, true)).toBeCloseTo(3)
+    expect(priceForHistoryDisplay(2.4, packagePresentation, false)).toBe(2.4)
+  })
+
+  it('keeps the original price when the presentation cannot be normalized', () => {
+    expect(priceForHistoryDisplay(4, { unit: null, unit_measure: null }, true)).toBe(4)
+  })
+})
+
 describe('presentation-scoped history', () => {
   const history = [
     { providers_product_id: 7, product_presentation_id: 101, created_at: '2026-01-02T00:00:00Z', price: 4 },
@@ -69,10 +83,10 @@ describe('presentation-scoped history', () => {
     { providers_product_id: null, product_presentation_id: 101, created_at: '2026-01-05T00:00:00Z', price: 2 },
   ]
 
-  it('filters history when the selected presentation changes and does not mix the all-presentations view', () => {
+  it('filters history for one presentation and returns every presentation in the all view', () => {
     expect(priceHistoryForPresentation(history, 101).map((entry) => entry.price)).toEqual([4, 3, 2])
     expect(priceHistoryForPresentation(history, 202).map((entry) => entry.price)).toEqual([6])
-    expect(priceHistoryForPresentation(history, null)).toEqual([])
+    expect(priceHistoryForPresentation(history, null)).toEqual(history)
   })
 
   it('keeps the latest listing price separate for each presentation', () => {

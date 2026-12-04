@@ -350,7 +350,15 @@ Deletes product and dependent records:
 
 ### GET /products/:id/price_history
 
-Returns product identity and sorted history (newest first):
+Optional `period` parameter limits returned prices. Supported values are `15_days` (default), `1_month`, `3_months`, `1_year`, and `all`.
+
+Returns product identity and sorted history for the selected period (newest first):
+
+```text
+GET /products/:id/price_history?period=3_months
+```
+
+`latest_prices` contains the newest price per listing and presentation regardless of the selected period, so product offer cards can keep showing the current price.
 
 ```json
 {
