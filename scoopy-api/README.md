@@ -228,6 +228,8 @@ Defined in `config/routes.rb`:
 - `DELETE /products/:id`
 - `GET /products/:id/price_history`
 - `GET /products/:id/incidents`
+- `POST /product_identifications`
+- `GET /product_identifications/:id`
 
 ## Product Endpoints
 
@@ -393,6 +395,77 @@ Returns open scraper incidents for the product (newest first):
 ]
 ```
 
+## Product Identifier Lookup
+
+Authenticated users can submit a product URL from a supported provider and have
+the scraper extract its SKU and variants asynchronously. The product URL must
+use HTTPS and belong to the selected provider's domain.
+
+### POST /product_identifications
+
+Submit one URL:
+
+```json
+{
+  "provider_id": 1,
+  "url": "https://www.amazon.es/dp/example"
+}
+```
+
+Provider IDs come from `GET /providers`; the seeded IDs are Amazon `1`,
+Carrefour `2`, Primor `3`, Druni `4`, and El Corte Inglés `5`.
+
+The API responds with `202 Accepted` and an identification ID:
+
+```json
+{
+  "id": 42,
+  "status": "pending"
+}
+```
+
+Submit multiple URLs in one batch (up to seven items):
+
+```json
+{
+  "items": [
+    { "provider_id": 1, "url": "https://www.amazon.es/dp/example-a" },
+    { "provider_id": 2, "url": "https://www.carrefour.es/product/example-b" }
+  ]
+}
+```
+
+The accepted response contains a `batch_id` and per-item IDs, statuses, and
+validation errors. Invalid items do not prevent valid items in the same batch
+from being queued. A user may submit up to five batches per minute and can
+have only one identification in progress at a time.
+
+```json
+{
+  "batch_id": "d4a9d8c6-7b6f-4dc8-830d-0dcf47c4c51d",
+  "items": [
+    { "index": 0, "provider_id": 1, "id": 42, "status": "pending" },
+    { "index": 1, "provider_id": 2, "id": 43, "status": "pending" }
+  ]
+}
+```
+
+### GET /product_identifications/:id
+
+Poll an identification owned by the authenticated user. Status is `pending`,
+`processing`, `completed`, or `failed`. A completed response includes
+`identifiers`, an array of `{ "variante": "...", "sku": "..." }` values (the
+variant may be `null`); a failed response includes an `error` code. IDs owned
+by another user or not found return `404`.
+
+The browser worker is an internal service. Set the same private
+`SCRAPER_INTERNAL_TOKEN` for the API and verifier, and configure
+`SCRAPER_IDENTIFIER_URL` to the verifier's `/identify` endpoint. In Docker,
+identifier browser traffic is routed through the private egress proxy; do not
+expose the verifier or proxy ports publicly. See the [scraper identifier
+lookup guide](../scraper/README.md#product-identifier-lookup) for provider and
+network details.
+
 ## Data Model Summary
 
 - `Product` has many `providers_products` and `price_histories`.
@@ -400,6 +473,7 @@ Returns open scraper incidents for the product (newest first):
 - `ProvidersProduct` belongs to `product` and `provider`.
 - `PriceHistory` belongs to `product` and `provider` (foreign key `provider_id`).
 - `ScraperIncident` belongs to `product` and `provider`; tracks scraper health per pair with `status` (`open`/`resolved`).
+- `ProductIdentification` belongs to a user and provider; its URL lookup results are processed asynchronously.
 - `User` authenticates with Devise JWT and uses `JwtDenylist` for revocation.
 
 ## Example Authenticated Requests
