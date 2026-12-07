@@ -49,7 +49,9 @@ services:
       tunnel:
         aliases:
           - scoopy-api
-      backend: {}
+      backend:
+        aliases:
+          - scoopy-api
     # Uncomment to reach the API directly from the host while testing without the tunnel.
     # ports:
     #   - "${API_PORT:-3000}:3000"
@@ -73,6 +75,10 @@ services:
         max-file: "3"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    networks:
+      backend:
+        aliases:
+          - scoopy-scraper
     # Explicit allowlist instead of env_file: ../.env, so this browser-facing
     # container never receives RAILS_MASTER_KEY or other API-only secrets.
     environment:
@@ -104,7 +110,9 @@ services:
         max-size: "10m"
         max-file: "3"
     networks:
-      - egress
+      egress:
+        aliases:
+          - scoopy-egress-proxy
 
   # Runs scraper/function/verifier.ts as an HTTP service so the API can request
   # product verification screenshots without needing Node.js in its own image.
@@ -152,8 +160,12 @@ services:
       retries: 5
       start_period: 180s
     networks:
-      - backend
-      - egress
+      backend:
+        aliases:
+          - scoopy-verifier
+      egress:
+        aliases:
+          - scoopy-verifier
 
 networks:
   # External network created by the docker-compose project that already runs
