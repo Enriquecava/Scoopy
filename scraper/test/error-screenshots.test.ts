@@ -65,6 +65,37 @@ test('returns no screenshot paths when there are no open pages', async () => {
   );
 });
 
+test('captures identifier failure screenshots', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'scoopy-error-screenshots-'));
+  const previousDirectory = process.env.ERROR_SCREENSHOT_DIR;
+  process.env.ERROR_SCREENSHOT_DIR = directory;
+
+  try {
+    const savedPaths = await captureFailureScreenshots({
+      pages: () => [{
+        screenshot: async ({ path: filePath }: { path: string }) => {
+          await fs.writeFile(filePath, 'identifier failure');
+          return Buffer.from('identifier failure');
+        },
+      }],
+    }, {
+      source: 'identifier',
+      providerId: 5,
+      productId: 'url-identification',
+    });
+
+    assert.equal(savedPaths.length, 1);
+    assert.match(path.basename(savedPaths[0]), /^identifier-provider-5-page-1-/);
+  } finally {
+    if (previousDirectory === undefined) {
+      delete process.env.ERROR_SCREENSHOT_DIR;
+    } else {
+      process.env.ERROR_SCREENSHOT_DIR = previousDirectory;
+    }
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
 test('removes diagnostic screenshots older than seven days only', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'scoopy-error-screenshots-'));
   const previousDirectory = process.env.ERROR_SCREENSHOT_DIR;
@@ -77,22 +108,29 @@ test('removes diagnostic screenshots older than seven days only', async () => {
     directory,
     'verifier-provider-4-page-1-1700000000000-12345678-1234-1234-1234-123456789abc.png',
   );
+  const expiredIdentifierScreenshot = path.join(
+    directory,
+    'identifier-provider-5-page-1-1700000000000-12345678-1234-1234-1234-123456789abc.png',
+  );
   const unrelatedScreenshot = path.join(directory, 'existing-product-screenshot.png');
 
   try {
     await Promise.all([
       fs.writeFile(expiredErrorScreenshot, 'expired'),
       fs.writeFile(recentErrorScreenshot, 'recent'),
+      fs.writeFile(expiredIdentifierScreenshot, 'expired identifier'),
       fs.writeFile(unrelatedScreenshot, 'unrelated'),
     ]);
 
     const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
     await fs.utimes(expiredErrorScreenshot, eightDaysAgo, eightDaysAgo);
+    await fs.utimes(expiredIdentifierScreenshot, eightDaysAgo, eightDaysAgo);
     await fs.utimes(unrelatedScreenshot, eightDaysAgo, eightDaysAgo);
 
     await cleanupExpiredErrorScreenshots();
 
     await assert.rejects(fs.access(expiredErrorScreenshot));
+    await assert.rejects(fs.access(expiredIdentifierScreenshot));
     assert.equal(await fs.readFile(recentErrorScreenshot, 'utf8'), 'recent');
     assert.equal(await fs.readFile(unrelatedScreenshot, 'utf8'), 'unrelated');
   } finally {

@@ -8,3 +8,20 @@ export type ScraperInput = {
 
 export type ScraperFn = (input: ScraperInput) => Promise<number>;
 export type VerifierFn = (input: ScraperInput) => Promise<Buffer>;
+
+export type IdentifierInput = {
+  context: BrowserContext,
+  productUrl: string;
+};
+
+export type ProductVariant = {
+  variante: string | null;
+  productId: string;
+};
+
+export type IdentifiedProductVariant = {
+  variante: string | null;
+  sku: string;
+};
+
+export type IdentifierFn = (input: IdentifierInput) => Promise<ProductVariant[]>;

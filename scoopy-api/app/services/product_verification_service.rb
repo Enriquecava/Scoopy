@@ -131,6 +131,10 @@ class ProductVerificationService
       http.read_timeout = PROCESS_TIMEOUT_SECONDS
 
       request = Net::HTTP::Post.new(uri.request_uri, "Content-Type" => "application/json")
+      internal_token = ENV["SCRAPER_INTERNAL_TOKEN"].to_s
+      raise StandardError, "Verifier authentication is not configured" if internal_token.blank?
+
+      request["Authorization"] = "Bearer #{internal_token}"
       request.body = { provider_id: provider_id, ssn: ssn }.to_json
 
       response = http.request(request)

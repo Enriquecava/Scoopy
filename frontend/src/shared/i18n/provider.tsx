@@ -74,7 +74,12 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       return template
     }
 
-    return Object.entries(values).reduce((acc, [name, value]) => acc.replace(`{${name}}`, String(value)), template)
+    return Object.entries(values).reduce((acc, [name, value]) => {
+      const replaceValue = () => String(value)
+      return acc
+        .replaceAll(`{{${name}}}`, replaceValue)
+        .replaceAll(`{${name}}`, replaceValue)
+    }, template)
   }
 
   const value = useMemo<TranslationContextValue>(() => ({ locale, setLocale, t }), [locale])

@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DEBUG_LOG_EVENT, logger, normalizeLogError } from './logger';
 
-type ScreenshotSource = 'scraper' | 'verifier';
+type ScreenshotSource = 'scraper' | 'verifier' | 'identifier';
 
 type FailureScreenshotContext = {
   pages(): Array<{
@@ -27,7 +27,7 @@ type FailureScreenshotMetadata = {
 
 const ERROR_SCREENSHOT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
-const ERROR_SCREENSHOT_FILE_NAME = /^(?:scraper|verifier)-provider-\d+-page-\d+(?:-attempt-\d+)?-\d+-[0-9a-f-]{36}\.png$/i;
+const ERROR_SCREENSHOT_FILE_NAME = /^(?:scraper|verifier|identifier)-provider-\d+-page-\d+(?:-attempt-\d+)?-\d+-[0-9a-f-]{36}\.png$/i;
 let lastCleanupAt = 0;
 
 function getScreenshotDirectory(): string {

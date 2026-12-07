@@ -31,6 +31,15 @@ export const VERIFIER_LOG_EVENT = {
   REQUEST_FAILED: 'verifier.server.request_failed',
 } as const;
 
+export const IDENTIFIER_LOG_EVENT = {
+  IDENTIFICATION_STARTED: 'identifier.extraction.started',
+  IDENTIFIER_EXTRACTED: 'identifier.extraction.completed',
+  IDENTIFIER_NOT_FOUND: 'identifier.extraction.not_found',
+  IDENTIFICATION_FAILED: 'identifier.extraction.failed',
+  BROWSER_CLOSE_FAILED: 'identifier.browser.close_failed',
+  PROVIDER_DATA_PARSE_FAILED: 'identifier.provider_data.parse_failed',
+} as const;
+
 export const DEBUG_LOG_EVENT = {
   SCREENSHOT_SAVED: 'debug.screenshot.saved',
   SCREENSHOT_FAILED: 'debug.screenshot.failed',
