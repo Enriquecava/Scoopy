@@ -16,7 +16,9 @@ services:
         max-size: "10m"
         max-file: "3"
     networks:
-      - tunnel
+      tunnel:
+        aliases:
+          - scoopy-frontend
     # Uncomment to reach the frontend directly from the host while testing without the tunnel.
     # ports:
     #   - "${FRONTEND_PORT:-8080}:80"
