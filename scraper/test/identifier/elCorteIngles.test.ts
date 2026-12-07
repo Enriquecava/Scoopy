@@ -4,8 +4,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { elCorteInglesIdentifier } from '../../identifier/elCorteIngles';
 
 const COMPOSITION_BUTTON_SELECTOR = '#extra-info-composition-button';
-const COMPOSITION_EAN_SELECTOR =
-  '#modal > div > div > div > div > div > div.block__container > div.block__container.block__container--fit > div:nth-child(3)';
+const COMPOSITION_MODAL_SELECTOR = '#modal';
 
 function mockContext(compositionText: string): BrowserContext {
   const page = {
@@ -17,7 +16,7 @@ function mockContext(compositionText: string): BrowserContext {
       if (selector === COMPOSITION_BUTTON_SELECTOR) {
         return { click: async () => {} };
       }
-      if (selector === COMPOSITION_EAN_SELECTOR) {
+      if (selector === COMPOSITION_MODAL_SELECTOR) {
         return { innerText: async () => compositionText };
       }
       throw new Error(`Unexpected selector: ${selector}`);

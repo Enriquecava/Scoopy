@@ -92,7 +92,9 @@ The `index` preserves the order of the submitted entries. Each item with an `id`
 
 The API calls the scraper's internal `POST /identify` endpoint, configured by `SCRAPER_IDENTIFIER_URL` (defaults to `http://verifier:4000/identify` in Docker). The request body is `{ provider_id, product_url }`; success returns `{ identifiers: [{ variante, sku }] }`. `variante` is `null` when the product has a single SKU without a selectable variant. This endpoint is distinct from `POST /verify`, which accepts an existing SSN and returns a screenshot.
 
-Supported providers are Amazon (1), Carrefour (2), Primor (3), Druni (4), and El Corte Inglés (5). The verifier must reject links outside the selected provider and ensure redirects do not navigate to unrelated or private hosts.
+Supported providers are Amazon (1), Carrefour (2), Primor (3), Druni (4), and El Corte Inglés (5). Rails and Node both validate the initial provider URL. Playwright blocks top-level redirects outside that provider, while its browser traffic goes through the private Squid egress proxy, which rejects private, loopback, link-local, and reserved destination IP ranges (including DNS-resolved targets). Public subresources are allowed because provider pages use external CDNs.
+
+The verifier requires the shared `SCRAPER_INTERNAL_TOKEN` bearer token for both `/identify` and `/verify`; keep it only in the API and verifier environments. Do not publish port 4000 on the host. Request bodies are capped at 16 KiB.
 
 ## Scraper Verification
 
@@ -260,7 +262,7 @@ The wizard keeps its state locally in React hooks. Moving back from the screensh
 
 Backend controller and job tests cover malformed verification payloads, the five-item limit, duplicate provider ids, asynchronous batch ownership/status, per-user rate limiting, authentication, screenshot filename validation, and product creation. `ProductVerificationItemJob` emits the `product_verification.item` Active Support notification with status and duration fields for metrics subscribers.
 
-When changing a provider verifier, validate both the provider-specific scraper flow and the API path that invokes it. Keep temporary screenshot cleanup and the 30-second verifier process timeout in mind when diagnosing failures.
+When changing a provider verifier, validate both the provider-specific scraper flow and the API path that invokes it. The scraper browser deadline defaults to 25 seconds, the Rails HTTP read timeout is 30 seconds, the frontend polls for up to 3 minutes, and stale identification records are expired within roughly 3 minutes. Timeout paths close the browser locally; stale cleanup discards results without a distributed cancellation request.
 
 ## Troubleshooting
 

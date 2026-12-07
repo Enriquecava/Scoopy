@@ -136,7 +136,10 @@ docker compose down
 
 These commands run each container individually instead of using Compose. Run
 them from the repository root after configuring `.env`. The tunnel network
-must already exist, and its name must match `TUNNEL_NETWORK_NAME`.
+must already exist, and its name must match `TUNNEL_NETWORK_NAME`. Before
+running the commands below, set `SCRAPER_INTERNAL_TOKEN` in `.env` to a
+private value (for example, `openssl rand -hex 32`). The verifier is reachable
+only over Docker networks; do not publish port 4000 on the host.
 
 Prepare the backend network, shared screenshot volume, and images:
 
@@ -144,17 +147,32 @@ Prepare the backend network, shared screenshot volume, and images:
 source .env
 mkdir -p scraper/tmp/error-screenshots
 docker network inspect scoopy_backend >/dev/null 2>&1 || docker network create scoopy_backend
+docker network inspect scoopy_egress >/dev/null 2>&1 || docker network create scoopy_egress
 docker network inspect "$TUNNEL_NETWORK_NAME" >/dev/null
 docker volume create scoopy_screenshots
 
 docker build --platform linux/amd64 -t scoopy-api:latest ./scoopy-api
 docker build --platform linux/amd64 -t scoopy-scraper:latest ./scraper
 docker build --platform linux/amd64 \
+  -f scraper/docker/egress-proxy/Dockerfile \
+  -t scoopy-egress-proxy:latest scraper
+docker build --platform linux/amd64 \
   --build-arg VITE_API_URL="$VITE_API_URL" \
   -t scoopy-frontend:latest ./frontend
 ```
 
-Start the verifier first:
+Start the egress proxy first:
+
+```bash
+docker run -d \
+  --name scoopy-egress-proxy \
+  --restart unless-stopped \
+  --network scoopy_egress \
+  --network-alias egress-proxy \
+  scoopy-egress-proxy:latest
+```
+
+Start the verifier:
 
 ```bash
 docker run -d \
@@ -162,7 +180,6 @@ docker run -d \
   --restart unless-stopped \
   --network scoopy_backend \
   --add-host=host.docker.internal:host-gateway \
-  -p 4000:4000 \
   -e PGHOST="$PGHOST" \
   -e PGPORT="$PGPORT" \
   -e PGUSER="$PGUSER" \
@@ -170,11 +187,20 @@ docker run -d \
   -e PGDATABASE="$PGDATABASE" \
   -e VERIFIER_PORT=4000 \
   -e VERIFIER_TIMEOUT_MS="${VERIFIER_TIMEOUT_MS:-25000}" \
+  -e SCRAPER_INTERNAL_TOKEN="$SCRAPER_INTERNAL_TOKEN" \
+  -e IDENTIFIER_EGRESS_PROXY_URL=http://egress-proxy:3128 \
   -e SCREENSHOT_DIR=/app/tmp/screenshot \
   -e ERROR_SCREENSHOT_DIR=/app/tmp/error-screenshots \
   -v scoopy_screenshots:/app/tmp/screenshot \
   -v "$PWD/scraper/tmp/error-screenshots:/app/tmp/error-screenshots" \
   scoopy-scraper:latest ./docker/start-verifier.sh
+```
+
+Attach the verifier to the isolated egress network so its browser can
+reach the proxy:
+
+```bash
+docker network connect scoopy_egress scoopy-verifier
 ```
 
 Start the API and attach the `api` alias to the tunnel network:
@@ -241,7 +267,7 @@ docker run -d \
 Stop and remove the containers without deleting the screenshot volume:
 
 ```bash
-docker rm -f scoopy-frontend scoopy-scraper scoopy-api scoopy-verifier
+docker rm -f scoopy-frontend scoopy-scraper scoopy-api scoopy-verifier scoopy-egress-proxy
 ```
 
 ## Documentation

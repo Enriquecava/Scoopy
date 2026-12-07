@@ -91,12 +91,12 @@ function wait(milliseconds: number, signal: AbortSignal) {
     }
 
     const cleanup = () => signal.removeEventListener('abort', abort)
-    const timeoutId = window.setTimeout(() => {
+    const timeoutId = globalThis.setTimeout(() => {
       signal.removeEventListener('abort', abort)
       resolve()
     }, milliseconds)
     const abort = () => {
-      window.clearTimeout(timeoutId)
+      globalThis.clearTimeout(timeoutId)
       cleanup()
       reject(new DOMException('Identification polling was cancelled', 'AbortError'))
     }
@@ -105,7 +105,7 @@ function wait(milliseconds: number, signal: AbortSignal) {
   })
 }
 
-async function waitForIdentification(id: number, signal: AbortSignal) {
+export async function waitForIdentification(id: number, signal: AbortSignal) {
   for (let attempt = 0; attempt < MAX_POLLS; attempt += 1) {
     const response = await apiClient.get<IdentificationResponse>(`/product_identifications/${id}`, { signal })
     const payload = response.data
@@ -124,7 +124,7 @@ async function waitForIdentification(id: number, signal: AbortSignal) {
   throw new Error('Identification polling timed out')
 }
 
-function errorKeyForCode(code: string | null | undefined) {
+export function errorKeyForCode(code: string | null | undefined) {
   switch (code) {
     case 'invalid_provider':
       return 'products.identifier.invalidProvider'
@@ -135,6 +135,7 @@ function errorKeyForCode(code: string | null | undefined) {
     case 'rate_limited':
       return 'products.identifier.rateLimited'
     case 'identifier_not_found':
+    case 'identification_not_found':
       return 'products.identifier.notFound'
     case 'identification_timeout':
       return 'products.identifier.timeout'
@@ -147,6 +148,54 @@ function errorKeyForCode(code: string | null | undefined) {
     default:
       return 'products.identifier.failure'
   }
+}
+
+export async function resolveBatchResults(
+  acceptedItems: AcceptedBatchItem[],
+  submittedEntries: LookupEntry[],
+  signal: AbortSignal,
+): Promise<LookupResult[]> {
+  return Promise.all(acceptedItems.map(async (accepted, index) => {
+    const entry = submittedEntries[index]
+    const failureResult = (code: string | null | undefined, providerUrl?: string): LookupResult => ({
+      ...entry,
+      identifiers: [],
+      error: errorKeyForCode(code),
+      providerUrl: providerUrl ?? null,
+    })
+
+    if (accepted.status === 'failed') {
+      return failureResult(accepted.error, accepted.provider_url)
+    }
+    if (!Number.isSafeInteger(accepted.id) || !accepted.id) {
+      throw new Error('Invalid batch identification response')
+    }
+
+    try {
+      const result = await waitForIdentification(accepted.id, signal)
+      if (result.status === 'failed') {
+        return failureResult(result.error, result.provider_url)
+      }
+      if (!isProductVariants(result.identifiers)) {
+        throw new Error('Invalid identification response')
+      }
+
+      return {
+        ...entry,
+        identifiers: result.identifiers,
+        error: null,
+        providerUrl: null,
+      }
+    } catch (requestError: unknown) {
+      if (signal.aborted) throw requestError
+      const code = isAxiosError<{ error?: string }>(requestError)
+        ? requestError.response?.data?.error
+        : requestError instanceof Error && requestError.message === 'Identification polling timed out'
+          ? 'identification_timeout'
+          : undefined
+      return failureResult(code)
+    }
+  }))
 }
 
 function errorKey(error: unknown) {
@@ -327,48 +376,11 @@ export function useProductIdentifierLookup() {
         throw new Error('Invalid batch identification response')
       }
 
-      const batchResults = await Promise.all(orderedItems.map(async (accepted, index) => {
-        const entry = submittedEntries[index]
-        const failureResult = (code: string | null | undefined, providerUrl?: string): LookupResult => ({
-          ...entry,
-          identifiers: [],
-          error: errorKeyForCode(code),
-          providerUrl: providerUrl ?? null,
-        })
-
-        if (accepted.status === 'failed') {
-          return failureResult(accepted.error, accepted.provider_url)
-        }
-        if (!Number.isSafeInteger(accepted.id) || !accepted.id) {
-          throw new Error('Invalid batch identification response')
-        }
-
-        try {
-          const result = await waitForIdentification(accepted.id, controller.signal)
-          if (result.status === 'failed') {
-            return failureResult(result.error, result.provider_url)
-          }
-          if (!isProductVariants(result.identifiers)) {
-            throw new Error('Invalid identification response')
-          }
-
-          return {
-            ...entry,
-            identifiers: result.identifiers,
-            error: null,
-            providerUrl: null,
-          }
-        } catch (requestError: unknown) {
-          if (controller.signal.aborted) throw requestError
-          return failureResult(errorKeyForCode(
-            isAxiosError<{ error?: string }>(requestError)
-              ? requestError.response?.data?.error
-              : requestError instanceof Error && requestError.message === 'Identification polling timed out'
-                ? 'identification_timeout'
-                : undefined,
-          ))
-        }
-      }))
+      const batchResults = await resolveBatchResults(
+        orderedItems,
+        submittedEntries,
+        controller.signal,
+      )
 
       setResults(batchResults)
       setStatus(batchResults.some((result) => result.identifiers.length > 0) ? 'success' : 'error')

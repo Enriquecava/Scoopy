@@ -1,21 +1,20 @@
 import type { Locator, Page } from '@playwright/test';
 
 const COMPOSITION_BUTTON_SELECTOR = '#extra-info-composition-button';
-const COMPOSITION_EAN_SELECTOR =
-  '#modal > div > div > div > div > div > div.block__container > div.block__container.block__container--fit > div:nth-child(3)';
+const COMPOSITION_MODAL_SELECTOR = '#modal';
 
 export class ProductPage {
   readonly compositionButton: Locator;
-  readonly compositionEan: Locator;
+  readonly compositionModal: Locator;
 
   constructor(page: Page) {
     this.compositionButton = page.locator(COMPOSITION_BUTTON_SELECTOR);
-    this.compositionEan = page.locator(COMPOSITION_EAN_SELECTOR);
+    this.compositionModal = page.locator(COMPOSITION_MODAL_SELECTOR);
   }
 
   async getEan(): Promise<string | null> {
     await this.compositionButton.click();
-    const compositionText = await this.compositionEan.innerText();
+    const compositionText = await this.compositionModal.innerText();
     return compositionText.match(/\bEAN\s*:\s*(\d+)\b/i)?.[1] ?? null;
   }
 }

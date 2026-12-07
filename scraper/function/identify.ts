@@ -1,5 +1,6 @@
 import { chromium } from '@playwright/test';
 import type { Browser, BrowserContext } from '@playwright/test';
+import { isAllowedIdentifierRequestUrl, isAllowedProductUrl } from './identifierNetworkPolicy';
 import {
   AMAZON_PROVIDER_ID,
   CARREFOUR_PROVIDER_ID,
@@ -29,9 +30,9 @@ const identifiers: Record<number, IdentifierFn> = {
   [PRIMOR_PROVIDER_ID]: primorIdentifier,
 };
 
-const IDENTIFIER_TIMEOUT_MS = Number(
-  process.env.IDENTIFIER_TIMEOUT_MS ?? process.env.VERIFIER_TIMEOUT_MS ?? 25000,
-);
+function identifierTimeoutMs(): number {
+  return Number(process.env.IDENTIFIER_TIMEOUT_MS ?? process.env.VERIFIER_TIMEOUT_MS ?? 25000);
+}
 
 export type ProductIdentifierErrorCode =
   | 'identifier_not_found'
@@ -49,11 +50,25 @@ function remainingMs(deadlineAt: number): number {
   return Math.max(0, deadlineAt - Date.now());
 }
 
-async function withDeadline<T>(promise: Promise<T>, deadlineAt: number): Promise<T> {
+async function withDeadline<T>(
+  promise: Promise<T>,
+  deadlineAt: number,
+  onTimeout?: () => void,
+): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(
-      () => reject(new ProductIdentifierError('identifier_timeout')),
+      () => {
+        try {
+          onTimeout?.();
+        } catch (error) {
+          logger.error(
+            { event: IDENTIFIER_LOG_EVENT.BROWSER_CLOSE_FAILED, error: normalizeLogError(error) },
+            'Could not stop identifier browser at its deadline',
+          );
+        }
+        reject(new ProductIdentifierError('identifier_timeout'));
+      },
       remainingMs(deadlineAt),
     );
   });
@@ -107,14 +122,14 @@ function normalizeProductVariants(value: unknown): IdentifiedProductVariant[] {
 }
 
 /**
- * Extracts a product identifier. Provider and URL validation belongs to the API.
- * The provider module receives a Playwright context and the API-validated URL.
+ * Extracts a product identifier after validating the URL again at the browser boundary.
  */
 export async function extractProductIdentifier(
   providerId: number,
   productUrl: string,
 ): Promise<IdentifiedProductVariant[]> {
   let browser: Browser | undefined;
+  let browserClosePromise: Promise<void> | undefined;
   let context: BrowserContext | undefined;
   let extractionFailed = false;
   let failureScreenshotsCaptured = false;
@@ -145,29 +160,87 @@ export async function extractProductIdentifier(
     }
   };
 
+  const closeBrowser = (): Promise<void> => {
+    if (!browser) return Promise.resolve();
+    browserClosePromise ??= browser.close().catch((error) => {
+      logger.error(
+        {
+          event: IDENTIFIER_LOG_EVENT.BROWSER_CLOSE_FAILED,
+          provider_id: providerId,
+          error: sanitizedError(error, logProductUrl),
+        },
+        'Could not close identifier browser',
+      );
+      if (!extractionFailed) {
+        throw new ProductIdentifierError('identifier_failed');
+      }
+    });
+    return browserClosePromise;
+  };
+  const stopBrowserAtDeadline = () => {
+    extractionFailed = true;
+    void closeBrowser().catch(() => undefined);
+  };
+
   await cleanupExpiredErrorScreenshots();
   try {
-    const deadlineAt = Date.now() + IDENTIFIER_TIMEOUT_MS;
+    const deadlineAt = Date.now() + identifierTimeoutMs();
+    const egressProxyUrl = process.env.IDENTIFIER_EGRESS_PROXY_URL;
+    if (!isAllowedProductUrl(providerId, productUrl) || !egressProxyUrl) {
+      throw new ProductIdentifierError('identifier_failed');
+    }
 
     logger.info(
       { event: IDENTIFIER_LOG_EVENT.IDENTIFICATION_STARTED, provider_id: providerId },
       'Starting product identifier extraction',
     );
 
-    browser = await withDeadline(
-      chromium.launch({
-        headless: false,
-        args: [
-          '--disable-blink-features=AutomationControlled',
-          '--disable-extensions',
-        ],
-        timeout: remainingMs(deadlineAt),
-      }),
-      deadlineAt,
-    );
+    const launchPromise = chromium.launch({
+      headless: false,
+      args: [
+        '--disable-blink-features=AutomationControlled',
+        '--disable-extensions',
+        '--disable-quic',
+        '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+      ],
+      proxy: {
+        server: egressProxyUrl,
+        bypass: '<-loopback>',
+      },
+      timeout: remainingMs(deadlineAt),
+    });
+    try {
+      browser = await withDeadline(launchPromise, deadlineAt);
+    } catch (error) {
+      if (error instanceof ProductIdentifierError && error.code === 'identifier_timeout') {
+        void launchPromise
+          .then((lateBrowser) => lateBrowser.close().catch((closeError) => {
+            logger.error(
+              {
+                event: IDENTIFIER_LOG_EVENT.BROWSER_CLOSE_FAILED,
+                provider_id: providerId,
+                error: sanitizedError(closeError, logProductUrl),
+              },
+              'Could not close identifier browser launched after its deadline',
+            );
+          }))
+          .catch((launchError) => {
+            logger.error(
+              {
+                event: IDENTIFIER_LOG_EVENT.IDENTIFICATION_FAILED,
+                provider_id: providerId,
+                error: sanitizedError(launchError, logProductUrl),
+              },
+              'Identifier browser launch failed after its deadline',
+            );
+          });
+      }
+      throw error;
+    }
 
     context = await withDeadline(
       browser.newContext({
+        serviceWorkers: 'block',
         userAgent:
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
         extraHTTPHeaders: {
@@ -177,6 +250,33 @@ export async function extractProductIdentifier(
         },
       }),
       deadlineAt,
+      stopBrowserAtDeadline,
+    );
+    await withDeadline(
+      context.route('**/*', async (route) => {
+        const request = route.request();
+        let isMainFrameNavigation = false;
+        if (request.isNavigationRequest()) {
+          try {
+            isMainFrameNavigation = request.frame().parentFrame() === null;
+          } catch {
+            await route.abort('blockedbyclient');
+            return;
+          }
+        }
+
+        if (!isAllowedIdentifierRequestUrl(
+          request.url(),
+          providerId,
+          isMainFrameNavigation,
+        )) {
+          await route.abort('blockedbyclient');
+          return;
+        }
+        await route.continue();
+      }),
+      deadlineAt,
+      stopBrowserAtDeadline,
     );
     await withDeadline(
       context.addInitScript(() => {
@@ -185,11 +285,13 @@ export async function extractProductIdentifier(
         });
       }),
       deadlineAt,
+      stopBrowserAtDeadline,
     );
 
     const extractedVariants = await withDeadline(
       identifiers[providerId]({ context, productUrl }),
       deadlineAt,
+      stopBrowserAtDeadline,
     );
     const variants = normalizeProductVariants(extractedVariants);
     logger.info(
@@ -204,7 +306,9 @@ export async function extractProductIdentifier(
     return variants;
   } catch (error) {
     extractionFailed = true;
-    await captureIdentifierFailure(error);
+    if (!(error instanceof ProductIdentifierError && error.code === 'identifier_timeout')) {
+      await captureIdentifierFailure(error);
+    }
     logger.error(
       {
         event: IDENTIFIER_LOG_EVENT.IDENTIFICATION_FAILED,
@@ -221,21 +325,7 @@ export async function extractProductIdentifier(
     throw new ProductIdentifierError('identifier_failed');
   } finally {
     if (browser) {
-      try {
-        await browser.close();
-      } catch (error) {
-        logger.error(
-          {
-            event: IDENTIFIER_LOG_EVENT.BROWSER_CLOSE_FAILED,
-            provider_id: providerId,
-            error: sanitizedError(error, logProductUrl),
-          },
-          'Could not close identifier browser',
-        );
-        if (!extractionFailed) {
-          throw new ProductIdentifierError('identifier_failed');
-        }
-      }
+      await closeBrowser();
     }
   }
 }

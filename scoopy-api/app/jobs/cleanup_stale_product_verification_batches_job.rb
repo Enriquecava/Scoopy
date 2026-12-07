@@ -3,6 +3,8 @@ class CleanupStaleProductVerificationBatchesJob < ApplicationJob
 
   PROCESSING_STALE_AFTER = 10.minutes
   PENDING_STALE_AFTER = 30.minutes
+  IDENTIFICATION_PROCESSING_STALE_AFTER = 1.minute
+  IDENTIFICATION_PENDING_STALE_AFTER = 2.minutes
 
   def perform
     fail_stale_batches("processing", PROCESSING_STALE_AFTER)
@@ -13,11 +15,13 @@ class CleanupStaleProductVerificationBatchesJob < ApplicationJob
   private
 
   def fail_stale_identifications
-    ProductIdentification.where(status: %w[pending processing])
-      .where("updated_at < ?", PROCESSING_STALE_AFTER.ago)
-      .find_each do |identification|
+    {
+      "processing" => IDENTIFICATION_PROCESSING_STALE_AFTER,
+      "pending" => IDENTIFICATION_PENDING_STALE_AFTER
+    }.each do |status, age|
+      ProductIdentification.where(status: status).where("updated_at < ?", age.ago).find_each do |identification|
         identification.with_lock do
-          next unless identification.pending? || identification.processing?
+          next unless identification.public_send("#{status}?")
 
           identification.update!(
             status: :failed,
@@ -27,6 +31,7 @@ class CleanupStaleProductVerificationBatchesJob < ApplicationJob
           )
         end
       end
+    end
   end
 
   def fail_stale_batches(status, age)

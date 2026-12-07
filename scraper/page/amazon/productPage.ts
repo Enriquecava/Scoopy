@@ -12,7 +12,11 @@ export class ProductPage {
 
   async getAsin(): Promise<string> {
     await this.productIdentify.first().waitFor();
-    const asin = await this.productIdentify.first().textContent();
+    const asin = (await this.productIdentify.first().textContent())?.trim();
+    if (!asin) {
+      throw new Error('Amazon ASIN not found');
+    }
+
     return asin;
   }
 }

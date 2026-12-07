@@ -24,6 +24,10 @@ class ProductIdentificationService
       http.read_timeout = PROCESS_TIMEOUT_SECONDS
 
       request = Net::HTTP::Post.new(uri.request_uri, "Content-Type" => "application/json")
+      internal_token = ENV["SCRAPER_INTERNAL_TOKEN"].to_s
+      raise IdentificationError, "identification_unavailable" if internal_token.blank?
+
+      request["Authorization"] = "Bearer #{internal_token}"
       request.body = { provider_id: provider_id, product_url: product_url }.to_json
 
       response = http.request(request)

@@ -39,6 +39,10 @@ Use `variante: null` when a product has one SKU and no selectable variant.
 Carrefour reads the `sku` from its schema.org `Product` JSON-LD and returns it with `variante: null`.
 El Corte Inglés opens the product composition details and extracts its EAN, returned with `variante: null`.
 The `identify` orchestrator exposes these as `{ identifiers: [{ variante, sku }] }` to the API.
+The verifier endpoint requires `Authorization: Bearer <SCRAPER_INTERNAL_TOKEN>`.
+Identifier browser traffic uses `IDENTIFIER_EGRESS_PROXY_URL`; the Docker
+deployment routes it through the private Squid proxy, which blocks private and
+reserved destination IPs. Do not expose port 4000 publicly.
 
 ## Architecture
 

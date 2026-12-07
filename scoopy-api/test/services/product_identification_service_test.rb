@@ -2,6 +2,15 @@ require "test_helper"
 require "net/http"
 
 class ProductIdentificationServiceTest < ActiveSupport::TestCase
+  setup do
+    @previous_internal_token = ENV["SCRAPER_INTERNAL_TOKEN"]
+    ENV["SCRAPER_INTERNAL_TOKEN"] = "test-internal-token"
+  end
+
+  teardown do
+    ENV["SCRAPER_INTERNAL_TOKEN"] = @previous_internal_token
+  end
+
   test "should call the scraper identify endpoint and return product variants" do
     response = Net::HTTPOK.new("1.1", "200", "OK")
     identifiers = [
@@ -41,6 +50,7 @@ class ProductIdentificationServiceTest < ActiveSupport::TestCase
       result
     )
     assert_equal "/identify", request.path
+    assert_equal "Bearer test-internal-token", request["Authorization"]
     assert_equal(
       { "provider_id" => 1, "product_url" => "https://www.amazon.es/dp/ABC123" },
       JSON.parse(request.body)

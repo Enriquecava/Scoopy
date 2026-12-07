@@ -69,4 +69,20 @@ class ProductIdentificationJobTest < ActiveJob::TestCase
     assert_equal "identification_timeout", identification.identification_error
     assert_nil identification.url
   end
+
+  test "should fail stale pending identification requests before the frontend polling deadline" do
+    identification = ProductIdentification.create!(
+      user: @user,
+      provider: @provider,
+      url: "https://www.amazon.es/dp/ABC123",
+      status: :pending,
+      updated_at: 3.minutes.ago
+    )
+
+    CleanupStaleProductVerificationBatchesJob.perform_now
+
+    assert identification.reload.failed?
+    assert_equal "identification_timeout", identification.identification_error
+    assert_nil identification.url
+  end
 end
