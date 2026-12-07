@@ -29,6 +29,7 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080}
       # "verifier" is the service name below; resolved via the shared "backend" network.
       SCRAPER_VERIFIER_URL: ${SCRAPER_VERIFIER_URL:-http://verifier:4000/verify}
+      SCRAPER_IDENTIFIER_URL: ${SCRAPER_IDENTIFIER_URL:-http://verifier:4000/identify}
       SCREENSHOT_DIRECTORY: /rails/tmp/screenshot
     volumes:
       - screenshots:/rails/tmp/screenshot

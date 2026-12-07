@@ -7,9 +7,27 @@ class CleanupStaleProductVerificationBatchesJob < ApplicationJob
   def perform
     fail_stale_batches("processing", PROCESSING_STALE_AFTER)
     fail_stale_batches("pending", PENDING_STALE_AFTER)
+    fail_stale_identifications
   end
 
   private
+
+  def fail_stale_identifications
+    ProductIdentification.where(status: %w[pending processing])
+      .where("updated_at < ?", PROCESSING_STALE_AFTER.ago)
+      .find_each do |identification|
+        identification.with_lock do
+          next unless identification.pending? || identification.processing?
+
+          identification.update!(
+            status: :failed,
+            identification_error: "identification_timeout",
+            url: nil,
+            finished_at: Time.current
+          )
+        end
+      end
+  end
 
   def fail_stale_batches(status, age)
     ProductVerificationBatch.where(status: status).where("updated_at < ?", age.ago).find_each do |batch|

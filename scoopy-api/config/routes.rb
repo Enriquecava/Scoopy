@@ -23,6 +23,7 @@ Rails.application.routes.draw do
       get :incidents
     end
   end
+  resources :product_identifications, only: %i[create show], defaults: { format: :json }
   resources :providers, only: :index, defaults: { format: :json }
   %w[brands categories unit_measures].each do |catalog|
     get catalog, to: "catalogs#index", defaults: { catalog: catalog, format: :json }

@@ -20,6 +20,7 @@ import { apiClient } from '../../../shared/api/client'
 import { useAuth } from '../../../app/providers/AuthProvider'
 import { useTranslation } from '../../../shared/i18n'
 import { AddProductButton } from '../components/AddProductButton'
+import { ProductIdentifierLookup } from '../components/ProductIdentifierLookup'
 
 const PAGE_SIZE = 12
 const SEARCH_DEBOUNCE_MS = 350
@@ -270,6 +271,8 @@ export function ProductsPage() {
           <AddProductButton onProductCreated={handleProductCreated} />
         </div>
       </section>
+
+      <ProductIdentifierLookup />
 
       {catalogError ? (
         <div role="alert" className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">

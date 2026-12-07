@@ -24,6 +24,22 @@ Use this guide for verifier details, provider mapping, and manual execution exam
 
 - [Verifier guide](verifier/README.md)
 
+## Product Identifier Lookup
+
+The identifier flow is orchestrated by `function/identify.ts`. Each provider function receives a Playwright context and product URL, and returns a `Promise<ProductVariant[]>`. A provider result contains one item per product ID:
+
+```ts
+type ProductVariant = {
+  variante: string | null;
+  productId: string;
+};
+```
+
+Use `variante: null` when a product has one SKU and no selectable variant.
+Carrefour reads the `sku` from its schema.org `Product` JSON-LD and returns it with `variante: null`.
+El Corte Inglés opens the product composition details and extracts its EAN, returned with `variante: null`.
+The `identify` orchestrator exposes these as `{ identifiers: [{ variante, sku }] }` to the API.
+
 ## Architecture
 
 ```mermaid
@@ -122,13 +138,12 @@ These browser tests mock the API; they do not modify application data.
 
 If you want browser windows visible while debugging, leave `PLAYWRIGHTHEADLESS` unset or set it to any value other than `True`.
 
-When a scraper attempt fails, the open browser pages are saved as PNG files
-before the browser context is closed. Verifier failures are saved in the same
-directory, including failures caused by the verification timeout. In Docker
-Compose, both services write to the host folder `scraper/tmp/error-screenshots`;
-locally, they use that folder by default. Set `ERROR_SCREENSHOT_DIR` to change
-the destination. Each retry has its own screenshot. Diagnostic images older
-than seven days are removed during scraper runs and verifier requests.
+When a scraper attempt, verifier request, or URL identification fails, open
+browser pages are saved as PNG files before the browser closes. The screenshots
+use the shared `scraper/tmp/error-screenshots` directory by default. Set
+`ERROR_SCREENSHOT_DIR` to change the destination. Each scraper retry has its
+own screenshot. Diagnostic images older than seven days are removed during
+scraper runs, verifier requests, and identifier requests.
 The structured `debug.screenshot.saved` log includes `file_names` and
 `failure_error` (`name` and `message`), so the image can be correlated with
 the error in Grafana and then located in the mounted folder.

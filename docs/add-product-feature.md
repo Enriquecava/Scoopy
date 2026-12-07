@@ -57,6 +57,43 @@ After all screenshots are confirmed, the frontend calls `POST /products`. On suc
 
 After creation, the product is available to the scheduled scraper. New price history appears when a scraping run successfully collects prices for its provider/SSN associations.
 
+## Find a Provider Identifier from a Product URL
+
+The products page also lets an authenticated user submit up to seven provider/URL pairs to find the SKUs and variants used by those providers. Multiple URLs for the same provider are allowed, for example to compare distinct product options. Each result succeeds or fails independently. This lookup does not create a product or store a provider listing. The returned SKUs can be used in the provider's search to confirm which variant is the intended product.
+
+The frontend posts `{ items: [{ provider_id, url }] }` to `POST /product_identifications`. The authenticated request is rate-limited as one batch, accepts HTTPS URLs whose host matches each selected provider, and rejects batches with more than seven items. Rails creates one identification job per valid item and returns `202 Accepted` with an index and status for each item; invalid entries are returned as failed items without blocking valid entries. The frontend polls `GET /product_identifications/:id` for each queued item until it completes or fails. Results are private to the requesting user. Submitted URLs are cleared when processing ends or a stale request is cleaned up.
+
+Example request:
+
+```json
+{
+  "items": [
+    { "provider_id": 1, "url": "https://www.amazon.es/dp/ABC123" },
+    { "provider_id": 1, "url": "https://www.amazon.es/dp/DEF456" },
+    { "provider_id": 4, "url": "https://www.druni.es/product/example" }
+  ]
+}
+```
+
+Accepted response (`202 Accepted`):
+
+```json
+{
+  "batch_id": "4cf60d8c-28e4-4a75-a087-bd72c315e5c4",
+  "items": [
+    { "index": 0, "provider_id": 1, "id": 42, "status": "pending" },
+    { "index": 1, "provider_id": 1, "id": 43, "status": "pending" },
+    { "index": 2, "provider_id": 4, "id": null, "status": "failed", "error": "provider_url_mismatch", "provider_url": "https://www.druni.es/" }
+  ]
+}
+```
+
+The `index` preserves the order of the submitted entries. Each item with an `id` is polled independently through `GET /product_identifications/:id`; its final response contains `status`, `identifiers`, and any `error`. Each batch counts as one request for the five-per-minute rate limit, and only one active batch is allowed per user. Empty or malformed batches return `400`; batches over seven items return `422` with `error: "batch_limit_exceeded"`. The legacy single-item request `{ "provider_id": 1, "url": "https://www.amazon.es/dp/ABC123" }` remains supported.
+
+The API calls the scraper's internal `POST /identify` endpoint, configured by `SCRAPER_IDENTIFIER_URL` (defaults to `http://verifier:4000/identify` in Docker). The request body is `{ provider_id, product_url }`; success returns `{ identifiers: [{ variante, sku }] }`. `variante` is `null` when the product has a single SKU without a selectable variant. This endpoint is distinct from `POST /verify`, which accepts an existing SSN and returns a screenshot.
+
+Supported providers are Amazon (1), Carrefour (2), Primor (3), Druni (4), and El Corte Inglés (5). The verifier must reject links outside the selected provider and ensure redirects do not navigate to unrelated or private hosts.
+
 ## Scraper Verification
 
 The scraper entry point is `scraper/function/verifier.ts`:
