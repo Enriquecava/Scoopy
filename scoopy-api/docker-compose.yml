@@ -29,6 +29,8 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080}
       # "verifier" is the service name below; resolved via the shared "backend" network.
       SCRAPER_VERIFIER_URL: ${SCRAPER_VERIFIER_URL:-http://verifier:4000/verify}
+      SCRAPER_IDENTIFIER_URL: ${SCRAPER_IDENTIFIER_URL:-http://verifier:4000/identify}
+      SCRAPER_INTERNAL_TOKEN: ${SCRAPER_INTERNAL_TOKEN:?Set SCRAPER_INTERNAL_TOKEN in the Scoopy .env file}
       SCREENSHOT_DIRECTORY: /rails/tmp/screenshot
     volumes:
       - screenshots:/rails/tmp/screenshot
@@ -80,6 +82,27 @@ services:
       SCRAPER_BATCH_DELAY_MS: ${SCRAPER_BATCH_DELAY_MS:-3000}
       SCRAPER_BATCH_INTERVAL_SECONDS: ${SCRAPER_BATCH_INTERVAL_SECONDS:-14400}
       PLAYWRIGHTHEADLESS: ${PLAYWRIGHTHEADLESS:-True}
+      ERROR_SCREENSHOT_DIR: /app/tmp/error-screenshots
+    volumes:
+      - ../scraper/tmp/error-screenshots:/app/tmp/error-screenshots
+
+  # Private HTTP proxy used by identifier browsers to enforce public-only egress.
+  egress-proxy:
+    platform: linux/amd64
+    build:
+      context: ../scraper
+      dockerfile: docker/egress-proxy/Dockerfile
+      platforms:
+        - linux/amd64
+    image: scoopy-egress-proxy
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - egress
 
   # Runs scraper/function/verifier.ts as an HTTP service so the API can request
   # product verification screenshots without needing Node.js in its own image.
@@ -92,6 +115,9 @@ services:
         - linux/amd64
     image: scoopy-scraper
     restart: unless-stopped
+    depends_on:
+      egress-proxy:
+        condition: service_started
     logging:
       driver: "json-file"
       options:
@@ -108,9 +134,13 @@ services:
       PGDATABASE: ${PGDATABASE:?Set PGDATABASE in the Scoopy .env file}
       VERIFIER_PORT: 4000
       VERIFIER_TIMEOUT_MS: ${VERIFIER_TIMEOUT_MS:-25000}
+      SCRAPER_INTERNAL_TOKEN: ${SCRAPER_INTERNAL_TOKEN:?Set SCRAPER_INTERNAL_TOKEN in the Scoopy .env file}
+      IDENTIFIER_EGRESS_PROXY_URL: http://egress-proxy:3128
       SCREENSHOT_DIR: /app/tmp/screenshot
+      ERROR_SCREENSHOT_DIR: /app/tmp/error-screenshots
     volumes:
       - screenshots:/app/tmp/screenshot
+      - ../scraper/tmp/error-screenshots:/app/tmp/error-screenshots
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
@@ -121,6 +151,7 @@ services:
       start_period: 180s
     networks:
       - backend
+      - egress
 
 networks:
   # External network created by the docker-compose project that already runs
@@ -129,9 +160,9 @@ networks:
   tunnel:
     name: ${TUNNEL_NETWORK_NAME:-tunnel_net}
     external: true
-  # Private network for api <-> verifier calls. Not marked internal:true, since
-  # verifier also needs outbound internet access to reach provider websites.
+  # Private API/verifier network. Browser internet traffic uses the separate egress proxy.
   backend:
+  egress:
 
 volumes:
   # Shared between "api" (reads, to serve /screenshots/:filename) and

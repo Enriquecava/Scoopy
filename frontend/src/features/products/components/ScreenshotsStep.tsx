@@ -142,7 +142,7 @@ export function ScreenshotsStep({ screenshotsStep }: ScreenshotsStepProps) {
         </div>
       ) : (
         items.map((item) => (
-          <div key={item.providerId} className="flex items-start gap-4 rounded-xl border border-white/10 bg-slate-950/40 p-4">
+          <div key={item.providerId} className="scoopy-inset flex items-start gap-4 p-4">
             {!item.error && (
               <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-slate-950/70">
                 {item.screenshotUrl ? (

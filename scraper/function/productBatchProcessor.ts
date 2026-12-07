@@ -2,6 +2,7 @@ import { scrapeAndStoreProductPrice } from './productProcessor';
 import { getProducts, upsertProductPrice } from './postgres';
 import { chromium } from '@playwright/test';
 import { closeLogger, LOG_EVENT, logger, normalizeLogError } from '../utils/logger';
+import { cleanupExpiredErrorScreenshots } from '../utils/errorScreenshots';
 
 const headless = process.env.PLAYWRIGHTHEADLESS === 'True' ? true : false;
 const BATCH_DELAY_MS = Number(process.env.SCRAPER_BATCH_DELAY_MS ?? 3000);
@@ -19,6 +20,7 @@ export async function processProductsFromDatabase(): Promise<void> {
   logger.info({ event: LOG_EVENT.BATCH_PROCESSING_STARTED }, 'Batch processing started');
 
   try {
+    await cleanupExpiredErrorScreenshots();
     const result = await getProducts();
     totalProducts = result.length;
     const browser = await chromium.launch({ headless: headless,

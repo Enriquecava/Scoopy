@@ -1,5 +1,6 @@
 class User < ApplicationRecord
   has_many :product_verification_batches, dependent: :destroy
+  has_many :product_identifications, dependent: :destroy
 
   enum :role, { user: "user", admin: "admin" }, validate: true
 

@@ -21,7 +21,17 @@ class ProductPayload
   end
 
   def self.catalog(record)
-    record && { id: record.id, name: record.name }
+    return unless record
+
+    payload = { id: record.id, name: record.name }
+    if record.is_a?(UnitMeasure)
+      payload.merge!(
+        normalization_dimension: record.normalization_dimension,
+        normalization_factor: record.normalization_factor,
+        normalized_unit: record.normalized_unit
+      )
+    end
+    payload
   end
 
   def self.presentation_payload(presentation)

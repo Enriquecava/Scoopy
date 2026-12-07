@@ -17,23 +17,53 @@ class ProductsController < ApplicationController
 
   # GET /products
   def index
-    unsupported_params = request.query_parameters.keys - ["filter"]
+    allowed_params = %w[filter category_id brand_id page per_page]
+    unsupported_params = request.query_parameters.keys - allowed_params
     if unsupported_params.any?
       render json: { error: "unsupported parameter" }, status: :bad_request
       return
     end
 
-    @products = Product.includes(:brand, :category)
-    filter = params[:filter].presence
-    filter = filter.to_s.strip
+    page = Integer(params[:page] || 1)
+    per_page = Integer(params[:per_page] || 24)
+    category_id = Integer(params[:category_id]) if params[:category_id].present?
+    brand_id = Integer(params[:brand_id]) if params[:brand_id].present?
 
-    if filter.present?
-      escaped_filter = ActiveRecord::Base.sanitize_sql_like(filter)
-      @products = @products.where("products.name ILIKE ?", "%#{escaped_filter}%")
+    if page < 1 || per_page < 1 || per_page > 100 ||
+        (category_id && category_id < 1) || (brand_id && brand_id < 1)
+      render json: { error: "invalid pagination or filter parameters" }, status: :bad_request
+      return
     end
 
-    render json: @products.map { |product| ProductPayload.list(product) }
-    
+    products = Product.all
+    products = products.where(category_id: category_id) if category_id
+    products = products.where(brand_id: brand_id) if brand_id
+
+    filter = params[:filter].to_s.strip
+    if filter.present?
+      escaped_filter = ActiveRecord::Base.sanitize_sql_like(filter)
+      products = products.where("products.name ILIKE ?", "%#{escaped_filter}%")
+    end
+
+    total_count = products.count
+    total_pages = (total_count + per_page - 1) / per_page
+    products = products
+      .includes(:brand, :category)
+      .order(Arel.sql("LOWER(products.name) ASC, products.id ASC"))
+      .offset((page - 1) * per_page)
+      .limit(per_page)
+
+    render json: {
+      products: products.map { |product| ProductPayload.list(product) },
+      pagination: {
+        page: page,
+        per_page: per_page,
+        total_count: total_count,
+        total_pages: total_pages
+      }
+    }
+  rescue ArgumentError, TypeError
+    render json: { error: "invalid pagination or filter parameters" }, status: :bad_request
   end
 
   # GET /products/1
@@ -244,15 +274,37 @@ class ProductsController < ApplicationController
 
   # GET /products/1/price_history
   def price_history
-    histories = @product.price_histories.order(created_at: :desc).as_json(
+    period = params[:period].presence || "15_days"
+    period_start = case period
+    when "15_days" then 15.days.ago
+    when "1_month" then 1.month.ago
+    when "3_months" then 3.months.ago
+    when "1_year" then 1.year.ago
+    when "all" then nil
+    else
+      render json: { error: "invalid period" }, status: :bad_request
+      return
+    end
+
+    history_scope = @product.price_histories
+    history_scope = history_scope.where(created_at: period_start..) if period_start
+    history_fields = {
       only: [:id, :price, :currency, :created_at, :provider_id, :providers_product_id, :product_presentation_id],
       methods: [:provider_name]
-    )
+    }
+    histories = history_scope.includes(:provider).order(created_at: :desc).as_json(**history_fields)
+    latest_prices = @product.price_histories
+      .where.not(providers_product_id: nil)
+      .select("DISTINCT ON (providers_product_id, product_presentation_id) price_histories.*")
+      .order(:providers_product_id, :product_presentation_id, created_at: :desc)
+      .includes(:provider)
+      .as_json(**history_fields)
 
     render json: {
       id: @product.id,
       name: @product.name,
-      price_history: histories
+      price_history: histories,
+      latest_prices: latest_prices
     }
   end
 

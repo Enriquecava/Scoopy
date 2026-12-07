@@ -111,7 +111,7 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-40 bg-slate-950/70" />
           <Dialog.Content
-            className="fixed left-1/2 top-1/2 z-40 max-h-[85vh] w-full max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-8 shadow-xl shadow-slate-950/40"
+            className="scoopy-dialog fixed left-1/2 top-1/2 z-40 max-h-[85vh] w-full max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto p-8"
             onEscapeKeyDown={(event) => {
               event.preventDefault()
               wizard.requestCancel()
@@ -140,7 +140,7 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
                     value={wizard.name}
                     onChange={(event) => wizard.updateName(event.target.value)}
                     placeholder={t('products.addProduct.namePlaceholder')}
-                    className="mt-2 w-full rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-cyan-500/50"
+                    className="scoopy-field mt-2 w-full px-3 py-2 text-sm placeholder:text-slate-500"
                   />
                   <p className="mt-2 text-xs text-slate-500">{t('products.addProduct.nameHint')}</p>
                 </div>
@@ -169,7 +169,7 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
                 <button
                   type="button"
                   onClick={wizard.requestCancel}
-                  className="rounded-xl border border-white/10 px-4 py-2 text-sm text-slate-300 transition hover:bg-white/5"
+                  className="scoopy-secondary-button px-4 py-2 text-sm"
                 >
                   {t('products.addProduct.cancel')}
                 </button>
@@ -179,7 +179,7 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
                     <button
                       type="button"
                       onClick={wizard.goBack}
-                      className="rounded-xl border border-white/10 px-4 py-2 text-sm text-slate-300 transition hover:bg-white/5"
+                      className="scoopy-secondary-button px-4 py-2 text-sm"
                     >
                       {t('products.addProduct.back')}
                     </button>
@@ -189,7 +189,7 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
                       type="button"
                       onClick={handleAddProduct}
                       disabled={!screenshotsStep.isAllConfirmed || isSubmitting}
-                      className="rounded-xl bg-cyan-500/90 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:bg-cyan-500/30 disabled:text-slate-500"
+                      className="scoopy-primary-button px-4 py-2 text-sm"
                     >
                       {isSubmitting ? t('products.addProduct.submitting') : t('products.addProduct.addProductButton')}
                     </button>
@@ -198,7 +198,7 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
                       type="button"
                       onClick={handleNext}
                       disabled={isNextDisabled}
-                      className="rounded-xl bg-cyan-500/90 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:bg-cyan-500/30 disabled:text-slate-500"
+                      className="scoopy-primary-button px-4 py-2 text-sm"
                     >
                       {t('products.addProduct.next')}
                     </button>
@@ -210,7 +210,7 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
                 <button
                   type="button"
                   onClick={handleFinish}
-                  className="rounded-xl bg-cyan-500/90 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-cyan-400"
+                  className="scoopy-primary-button px-4 py-2 text-sm"
                 >
                   {t('products.addProduct.finish')}
                 </button>
