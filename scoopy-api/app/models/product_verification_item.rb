@@ -13,10 +13,12 @@ class ProductVerificationItem < ApplicationRecord
   def response_payload
     {
       provider_id: provider_id,
+      position: position,
       ssn: ssn,
       screenshot: screenshot,
       error: verification_error,
-      product_name: product_name
+      product_name: product_name,
+      brand_name: brand_name
     }
   end
 end

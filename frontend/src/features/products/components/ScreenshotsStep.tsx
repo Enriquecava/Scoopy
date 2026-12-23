@@ -81,9 +81,7 @@ type ScreenshotsStepProps = {
 
 export function ScreenshotsStep({ screenshotsStep }: ScreenshotsStepProps) {
   const { t } = useTranslation()
-  const { items, loading, error, allFailed, toggleConfirm, requestRemove, retry } = screenshotsStep
-
-  const singleFailedItem = items.length === 1 && items[0].error ? items[0] : null
+  const { items, loading, error, allFailed, confirmedCount, detectedBrands, selectedBrandName, updateSelectedBrandName, toggleConfirm, requestRemove, retry } = screenshotsStep
 
   if (loading) {
     return (
@@ -105,65 +103,42 @@ export function ScreenshotsStep({ screenshotsStep }: ScreenshotsStepProps) {
     )
   }
 
-  if (singleFailedItem) {
-    return (
-      <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4">
-        {singleFailedItem.error === 'duplicate_ssn' ? (
-          <>
-            <p className="text-sm text-rose-300">
-              <span className="font-semibold">Product Already Exists:</span>{' '}
-              {t('products.addProduct.productAlreadyExists', {
-                provider: singleFailedItem.providerName,
-              })}
-            </p>
-            <p className="mt-2 text-xs text-rose-200">
-              This product is: <span className="font-semibold">"{singleFailedItem.productName}"</span>
-            </p>
-          </>
-        ) : (
-          <p className="text-sm text-rose-300">
-            {(singleFailedItem.error ?? '').toLowerCase().replaceAll('_', ' ') === 'verification failed'
-              ? t('products.addProduct.productNotFound')
-              : singleFailedItem.error}
-          </p>
-        )}
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-4">
-      {allFailed && items.length === 0 ? (
+      {allFailed && (
         <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4">
           <p className="text-sm text-rose-300">{t('products.addProduct.screenshotsAllFailed')}</p>
           <button type="button" onClick={() => void retry()} className="mt-2 text-xs font-medium text-rose-300 underline">
             {t('products.addProduct.screenshotsRetry')}
           </button>
         </div>
-      ) : (
-        items.map((item) => (
-          <div key={item.providerId} className="scoopy-inset flex items-start gap-4 p-4">
-            {!item.error && (
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-slate-950/70">
-                {item.screenshotUrl ? (
-                  <ScreenshotImage screenshotUrl={item.screenshotUrl} providerName={item.providerName} />
-                ) : (
-                  <span className="px-2 text-center text-[10px] text-rose-300">{t('products.addProduct.screenshotItemError')}</span>
-                )}
-              </div>
-            )}
+      )}
+      {detectedBrands.length > 0 && (
+        <div>
+          <label htmlFor="detected-brand-choice" className="text-xs font-medium text-slate-400">{t('products.addProduct.brandForProduct')}</label>
+          <select id="detected-brand-choice" value={selectedBrandName} onChange={(event) => updateSelectedBrandName(event.target.value)} className="scoopy-field mt-1 w-full px-3 py-2 text-sm">
+            {detectedBrands.length > 1 && <option value="">{t('products.addProduct.chooseBrand')}</option>}
+            {detectedBrands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
+          </select>
+        </div>
+      )}
+        <p className="text-sm text-slate-400">{t('products.addProduct.matchesSelected', { count: confirmedCount })}</p>
+        {items.map((item) => (
+          <div key={item.rowId} className="scoopy-inset flex items-start gap-4 p-4">
+            <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-slate-950/70">
+              {item.screenshotUrl ? <ScreenshotImage screenshotUrl={item.screenshotUrl} providerName={item.providerName} /> : <span className="px-2 text-center text-[10px] text-slate-500">{t('products.addProduct.screenshotItemError')}</span>}
+            </div>
 
-            <div className="flex-1">
-              <p className="text-sm font-medium text-slate-200">{item.providerName}</p>
-              <p className="text-xs text-slate-400">{item.ssn}</p>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-slate-200">{item.providerName} <span className="px-1 text-slate-500">·</span><span className="break-all font-normal text-slate-400">{item.ssn}</span></p>
+              {item.productName && <p className="mt-2 text-sm font-semibold text-slate-100">{item.productName}</p>}
+              {item.brandName && <p className="mt-1 text-xs text-slate-400">{t('products.addProduct.detectedBrand')}: <span className="text-slate-200">{item.brandName}</span></p>}
               {item.error ? (
                 <div className="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2">
                   {item.error === 'duplicate_ssn' ? (
                     <div className="space-y-1">
-                      <p className="text-xs font-semibold text-rose-300">⚠️ Product Already Exists</p>
-                      <p className="text-xs text-rose-200">
-                        This product is: <span className="font-semibold">"{item.productName || 'Unknown'}"</span>
-                      </p>
+                      <p className="text-xs font-semibold text-rose-300">{t('products.addProduct.productAlreadyExists', { provider: item.providerName })}</p>
+                      {item.productName && <p className="text-xs text-rose-200">{item.productName}</p>}
                     </div>
                   ) : (
                     <p className="text-xs text-rose-300">
@@ -178,7 +153,7 @@ export function ScreenshotsStep({ screenshotsStep }: ScreenshotsStepProps) {
                   <input
                     type="checkbox"
                     checked={item.confirmed}
-                    onChange={() => toggleConfirm(item.providerId)}
+                    onChange={() => toggleConfirm(item.rowId)}
                     className="h-4 w-4 rounded border-white/20 bg-slate-950/70 accent-cyan-500"
                   />
                   {t('products.addProduct.confirmMatch')}
@@ -188,15 +163,14 @@ export function ScreenshotsStep({ screenshotsStep }: ScreenshotsStepProps) {
 
             <button
               type="button"
-              onClick={() => requestRemove(item.providerId)}
+              onClick={() => requestRemove(item.rowId)}
               aria-label={t('products.addProduct.removeProvider')}
-              className="rounded-xl border border-white/10 px-2 py-2 text-sm text-slate-400 transition hover:bg-white/5"
+              className="shrink-0 rounded-xl border border-white/10 px-2 py-2 text-sm text-slate-400 transition hover:bg-white/5"
             >
               ×
             </button>
           </div>
-        ))
-      )}
+        ))}
     </div>
   )
 }

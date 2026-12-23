@@ -33,6 +33,7 @@ class ProductVerificationItemJob < ApplicationJob
       screenshot: result[:screenshot],
       verification_error: result[:error],
       product_name: result[:product_name],
+      brand_name: result[:brand_name],
       finished_at: Time.current
     )
   rescue StandardError => e

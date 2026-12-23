@@ -11,6 +11,7 @@ import { ScreenshotsStep } from './ScreenshotsStep'
 import { StepDots } from './StepDots'
 import { useState } from 'react'
 import { getProductCreationErrorMessage } from '../utils/productCreationError'
+import { getConfirmedProviderProducts } from '../utils/productVerification'
 
 type AddProductWizardModalProps = {
   open: boolean
@@ -62,15 +63,13 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
     setSubmitError(null)
 
     try {
-      const provider_products = screenshotsStep.items
-        .filter((item) => item.confirmed && !item.error)
-        .map((item) => ({
-          provider_id: item.providerId,
-          ssn: item.ssn.trim(),
-        }))
+      const provider_products = getConfirmedProviderProducts(screenshotsStep.items)
+
+      const brand_name = screenshotsStep.selectedBrandName || undefined
 
       await apiClient.post('/products', {
         name: wizard.name.trim(),
+        ...(brand_name ? { brand_name } : {}),
         provider_products,
       })
 
@@ -103,7 +102,13 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
     onOpenChange(false)
   }
 
-  const isNextDisabled = wizard.step === 1 ? !wizard.canGoNext : wizard.step === 2 ? !providersStep.isValid : false
+  const isNextDisabled = wizard.step === 1
+    ? !wizard.canGoNext
+    : wizard.step === 2
+      ? !providersStep.isValid
+      : wizard.step === 3
+        ? !screenshotsStep.isAllConfirmed || (screenshotsStep.detectedBrands.length > 1 && !screenshotsStep.selectedBrandName)
+        : false
 
   return (
     <>
@@ -147,7 +152,14 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
               ) : wizard.step === 2 ? (
                 <ProvidersStep providersStep={providersStep} />
               ) : wizard.step === 3 ? (
-                <ScreenshotsStep screenshotsStep={screenshotsStep} />
+                <div className="space-y-4">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-200">{t('products.addProduct.reviewTitle')}</h3>
+                    <p className="mt-2 text-xs text-slate-400">{t('products.addProduct.savedName')}</p>
+                    <p className="mt-1 rounded-lg border border-white/10 bg-slate-950/30 px-3 py-2 text-sm text-slate-100">{wizard.name}</p>
+                  </div>
+                  <ScreenshotsStep screenshotsStep={screenshotsStep} />
+                </div>
               ) : (
                 <div className="flex flex-col items-center gap-3 py-8 text-center">
                   <CheckCircle2 className="h-10 w-10 text-emerald-400" />
@@ -188,7 +200,7 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
                     <button
                       type="button"
                       onClick={handleAddProduct}
-                      disabled={!screenshotsStep.isAllConfirmed || isSubmitting}
+                      disabled={isNextDisabled || isSubmitting}
                       className="scoopy-primary-button px-4 py-2 text-sm"
                     >
                       {isSubmitting ? t('products.addProduct.submitting') : t('products.addProduct.addProductButton')}

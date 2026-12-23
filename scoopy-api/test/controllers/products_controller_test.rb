@@ -187,13 +187,16 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
 
   test "should return the verification batch status to its owner" do
     batch = ProductVerificationBatch.create!(user: @user, status: :completed, total: 1, success_count: 1)
-    batch.items.create!(position: 0, provider_id: "1", ssn: "ABC123", status: :completed, screenshot: "/screenshots/example.png")
+    batch.items.create!(position: 0, provider_id: "1", ssn: "ABC123", status: :completed, screenshot: "/screenshots/example.png", product_name: "Detected product", brand_name: "Detected brand")
 
     get "/products/verification_batches/#{batch.id}", headers: @auth_headers, as: :json
 
     assert_response :success
     assert_equal "completed", response.parsed_body["status"]
     assert_equal "/screenshots/example.png", response.parsed_body.dig("data", 0, "screenshot")
+    assert_equal 0, response.parsed_body.dig("data", 0, "position")
+    assert_equal "Detected product", response.parsed_body.dig("data", 0, "product_name")
+    assert_equal "Detected brand", response.parsed_body.dig("data", 0, "brand_name")
   end
 
   test "should not mark an in-progress verification batch as all failed" do
@@ -428,7 +431,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
-  test "should reject duplicate provider_ids in the same verification batch" do
+  test "should accept repeated providers with distinct identifiers in a verification batch" do
     items = [
       { provider_id: 1, ssn: "ABC123" },
       { provider_id: 1, ssn: "XYZ456" }
@@ -436,7 +439,57 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
 
     post verify_products_url, params: items.to_json, headers: @auth_headers.merge("CONTENT_TYPE" => "application/json")
 
+    assert_response :accepted
+    assert_equal 2, ProductVerificationBatch.last.items.count
+  end
+
+  test "should reject duplicate provider and identifier pairs in a verification batch" do
+    items = [
+      { provider_id: 1, ssn: "ABC123" },
+      { provider_id: 1, ssn: " ABC123 " }
+    ]
+
+    post verify_products_url, params: items.to_json, headers: @auth_headers.merge("CONTENT_TYPE" => "application/json")
+
     assert_response :bad_request
-    assert_equal "Duplicate provider_id values are not allowed", response.parsed_body["error"]
+    assert_equal "Duplicate provider_id and ssn pairs are not allowed", response.parsed_body["error"]
+  end
+
+  test "should create a product with repeated providers and canonicalize an accent-insensitive brand" do
+    provider = Provider.create!(name: "Repeated provider", url: "https://repeat.example.com")
+    brand = Brand.create!(name: "Éclat Brand")
+
+    assert_difference("Product.count") do
+      post products_url, params: {
+        name: "Two product variants",
+        brand_name: "eclat brand",
+        provider_products: [
+          { provider_id: provider.id, ssn: "FIRST-SSN" },
+          { provider_id: provider.id, ssn: "SECOND-SSN" }
+        ]
+      }, headers: @auth_headers, as: :json
+    end
+
+    assert_response :created
+    product = Product.find(response.parsed_body.fetch("id"))
+    assert_equal brand.id, product.brand_id
+    assert_equal ["FIRST-SSN", "SECOND-SSN"], product.providers_products.order(:ssn).pluck(:ssn)
+  end
+
+  test "should reject an exact duplicate provider and identifier pair when creating a product" do
+    provider = Provider.create!(name: "Repeated duplicate provider", url: "https://repeat-duplicate.example.com")
+
+    assert_no_difference("Product.count") do
+      post products_url, params: {
+        name: "Invalid duplicate rows",
+        provider_products: [
+          { provider_id: provider.id, ssn: "SAME-SSN" },
+          { provider_id: provider.id, ssn: " SAME-SSN " }
+        ]
+      }, headers: @auth_headers, as: :json
+    end
+
+    assert_response :bad_request
+    assert_equal "duplicate provider_id and ssn pairs are not allowed", response.parsed_body.fetch("error")
   end
 end
