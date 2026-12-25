@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiClient } from '../../../shared/api/client'
 import type { Provider, ProviderRow } from './useAddProductProvidersStep'
-import { mapVerificationResults, type VerificationResultEntry } from '../utils/productVerification'
+import { deferVerificationRequest, findCatalogBrand, getProductBrandName, mapVerificationResults, type CatalogBrand, type VerificationResultEntry } from '../utils/productVerification'
 
 export type ScreenshotItem = {
   rowId: string
@@ -80,20 +80,29 @@ export function useProductScreenshotsStep({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [selectedBrandName, setSelectedBrandName] = useState('')
+  const [brandCatalog, setBrandCatalog] = useState<CatalogBrand[]>([])
+  const [addNewBrand, setAddNewBrand] = useState(false)
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false)
   const verificationAbortControllerRef = useRef<AbortController | null>(null)
+  const activeBatchIdRef = useRef<number | null>(null)
 
   const fetchScreenshots = useCallback(async (signal: AbortSignal) => {
     setError(null)
     setLoading(true)
 
     try {
-      const response = await apiClient.post(
-        '/products/verify',
-        rows.map((row) => ({ provider_id: row.providerId, ssn: row.ssn })),
-        { signal },
-      )
-      const payload = await waitForVerification(response.data.id as number, signal)
+      let batchId = activeBatchIdRef.current
+      if (batchId === null) {
+        const response = await apiClient.post(
+          '/products/verify',
+          rows.map((row) => ({ provider_id: row.providerId, ssn: row.ssn })),
+          { signal },
+        )
+        batchId = response.data.id as number
+        activeBatchIdRef.current = batchId
+      }
+      const payload = await waitForVerification(batchId, signal)
+      activeBatchIdRef.current = null
 
       if (payload.status === 'failed') {
         setError('products.addProduct.screenshotsVerifyError')
@@ -106,6 +115,7 @@ export function useProductScreenshotsStep({
       setItems(verifiedItems)
       const detectedBrands = [...new Set(verifiedItems.filter((item) => !item.error).map((item) => item.brandName).filter((brand): brand is string => Boolean(brand)))]
       setSelectedBrandName(detectedBrands.length === 1 ? detectedBrands[0] : '')
+      setAddNewBrand(false)
     } catch (err: unknown) {
       if (signal.aborted) {
         return
@@ -120,6 +130,7 @@ export function useProductScreenshotsStep({
         setItems(verifiedItems)
         const detectedBrands = [...new Set(verifiedItems.filter((item) => !item.error).map((item) => item.brandName).filter((brand): brand is string => Boolean(brand)))]
         setSelectedBrandName(detectedBrands.length === 1 ? detectedBrands[0] : '')
+        setAddNewBrand(false)
       } else {
         // Generic error
         setError(errorResponse?.error === 'rate_limited'
@@ -142,15 +153,34 @@ export function useProductScreenshotsStep({
     const controller = new AbortController()
     verificationAbortControllerRef.current?.abort()
     verificationAbortControllerRef.current = controller
-    void fetchScreenshots(controller.signal)
+    const cancelDeferredRequest = deferVerificationRequest(() => void fetchScreenshots(controller.signal))
 
     return () => {
+      cancelDeferredRequest()
       controller.abort()
       if (verificationAbortControllerRef.current === controller) {
         verificationAbortControllerRef.current = null
       }
     }
   }, [active, rows, fetchScreenshots])
+
+  useEffect(() => {
+    if (!active) return
+    let cancelled = false
+    apiClient.get('/brands').then((response) => {
+      if (!cancelled && Array.isArray(response.data)) setBrandCatalog(response.data as CatalogBrand[])
+    }).catch(() => {
+      if (!cancelled) setBrandCatalog([])
+    })
+    return () => { cancelled = true }
+  }, [active])
+
+  const updateSelectedBrandName = useCallback((name: string) => {
+    setSelectedBrandName(name)
+    setAddNewBrand(false)
+  }, [])
+
+  const toggleAddNewBrand = useCallback((checked: boolean) => setAddNewBrand(checked), [])
 
   const toggleConfirm = useCallback((rowId: string) => {
     setItems((current) => current.map((item) => (item.rowId === rowId ? { ...item, confirmed: !item.confirmed } : item)))
@@ -167,6 +197,7 @@ export function useProductScreenshotsStep({
       const remainingBrands = [...new Set(remaining.filter((item) => !item.error).map((item) => item.brandName).filter((brand): brand is string => Boolean(brand)))]
       if (!remainingBrands.includes(selectedBrandName)) {
         setSelectedBrandName(remainingBrands.length === 1 ? remainingBrands[0] : '')
+        setAddNewBrand(false)
       }
     },
     [items, selectedBrandName],
@@ -183,10 +214,12 @@ export function useProductScreenshotsStep({
   const reset = useCallback(() => {
     verificationAbortControllerRef.current?.abort()
     verificationAbortControllerRef.current = null
+    activeBatchIdRef.current = null
     setLoading(false)
     setItems([])
     setError(null)
     setSelectedBrandName('')
+    setAddNewBrand(false)
     setExitConfirmOpen(false)
   }, [])
 
@@ -198,8 +231,13 @@ export function useProductScreenshotsStep({
     isAllConfirmed,
     confirmedCount,
     selectedBrandName,
+    brandCatalog,
+    selectedCatalogBrand: findCatalogBrand(selectedBrandName, brandCatalog),
+    productBrandName: getProductBrandName(selectedBrandName, brandCatalog, addNewBrand),
+    addNewBrand,
+    toggleAddNewBrand,
     detectedBrands: [...new Set(items.filter((item) => !item.error).map((item) => item.brandName).filter((brand): brand is string => Boolean(brand)))],
-    updateSelectedBrandName: setSelectedBrandName,
+    updateSelectedBrandName,
     toggleConfirm,
     requestRemove,
     exitConfirmOpen,

@@ -243,6 +243,38 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     assert_response :created
   end
 
+  test "should create and associate a new brand only when brand_name is provided" do
+    provider = Provider.create!(name: "New brand provider", url: "https://new-brand.example.com")
+    new_brand_name = "Brand to opt in #{SecureRandom.hex(4)}"
+
+    assert_difference(["Product.count", "Brand.count"], 1) do
+      post products_url, params: {
+        name: "Product with opted-in brand",
+        brand_name: new_brand_name,
+        provider_products: [{ provider_id: provider.id, ssn: "OPT-IN-SSN" }]
+      }, headers: @auth_headers, as: :json
+    end
+
+    assert_response :created
+    product = Product.find(response.parsed_body.fetch("id"))
+    assert_equal new_brand_name, product.brand.name
+  end
+
+  test "should leave the product without a brand when brand_name is omitted" do
+    provider = Provider.create!(name: "Unbranded provider", url: "https://unbranded.example.com")
+
+    assert_no_difference("Brand.count") do
+      post products_url, params: {
+        name: "Product without a brand",
+        provider_products: [{ provider_id: provider.id, ssn: "NO-BRAND-SSN" }]
+      }, headers: @auth_headers, as: :json
+    end
+
+    assert_response :created
+    product = Product.find(response.parsed_body.fetch("id"))
+    assert_nil product.brand_id
+  end
+
   test "should reject creating a duplicate provider and SSN pair" do
     provider = Provider.create!(name: "Duplicate provider", url: "https://duplicate.example.com")
     existing_product = Product.create!(name: "Existing product")

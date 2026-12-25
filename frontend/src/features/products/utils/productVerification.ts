@@ -3,6 +3,29 @@ import type { ScreenshotItem } from '../hooks/useProductScreenshotsStep'
 
 export const MAX_PRODUCT_VERIFICATION_ITEMS = 5
 
+export type CatalogBrand = { id: number; name: string }
+
+export function normalizeBrandName(name: string) {
+  return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase().replace(/\s+/g, ' ')
+}
+
+export function findCatalogBrand(name: string, brands: CatalogBrand[]) {
+  const normalizedName = normalizeBrandName(name)
+  if (!normalizedName) return undefined
+  return brands.find((brand) => normalizeBrandName(brand.name) === normalizedName)
+}
+
+export function getProductBrandName(name: string, brands: CatalogBrand[], addNewBrand: boolean) {
+  const catalogBrand = findCatalogBrand(name, brands)
+  if (catalogBrand) return catalogBrand.name
+  return addNewBrand && name.trim() ? name.trim() : undefined
+}
+
+export function deferVerificationRequest(callback: () => void) {
+  const timer = setTimeout(callback, 0)
+  return () => clearTimeout(timer)
+}
+
 export type VerificationResultEntry = {
   position?: number
   provider_id: number

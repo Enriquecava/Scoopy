@@ -1,11 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRow } from '../hooks/useAddProductProvidersStep'
 import type { ScreenshotItem } from '../hooks/useProductScreenshotsStep'
 import {
   areProviderRowsValid,
+  deferVerificationRequest,
   getConfirmedProviderProducts,
+  findCatalogBrand,
+  getProductBrandName,
   mapVerificationResults,
 } from './productVerification'
+
+afterEach(() => vi.useRealTimers())
 
 const amazon: ProviderRow[] = [
   { id: 'row-a', providerId: 1, ssn: 'A-123' },
@@ -52,5 +57,27 @@ describe('product verification wizard rules', () => {
     ]
 
     expect(getConfirmedProviderProducts(items)).toEqual([{ provider_id: 1, ssn: 'A-123' }])
+  })
+
+  it('cancels the StrictMode effect replay before it can submit twice', () => {
+    vi.useFakeTimers()
+    const postVerification = vi.fn()
+
+    const cancelFirstEffect = deferVerificationRequest(postVerification)
+    cancelFirstEffect()
+    deferVerificationRequest(postVerification)
+    vi.runOnlyPendingTimers()
+
+    expect(postVerification).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses the canonical catalog spelling for accent and case variants', () => {
+    expect(findCatalogBrand('  eClAt  ', [{ id: 8, name: 'Éclat' }])).toEqual({ id: 8, name: 'Éclat' })
+    expect(getProductBrandName('eclat', [{ id: 8, name: 'Éclat' }], false)).toBe('Éclat')
+  })
+
+  it('adds a new brand to the product only after explicit selection', () => {
+    expect(getProductBrandName('Timber Ridge', [], false)).toBeUndefined()
+    expect(getProductBrandName('Timber Ridge', [], true)).toBe('Timber Ridge')
   })
 })

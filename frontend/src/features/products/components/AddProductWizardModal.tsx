@@ -65,7 +65,7 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
     try {
       const provider_products = getConfirmedProviderProducts(screenshotsStep.items)
 
-      const brand_name = screenshotsStep.selectedBrandName || undefined
+      const brand_name = screenshotsStep.productBrandName
 
       await apiClient.post('/products', {
         name: wizard.name.trim(),
