@@ -54,6 +54,10 @@ changes. After confirming the external network and tunnel routes, use either
 the Compose commands or the individual [Docker run scripts](#docker-run-scripts)
 below.
 
+Compose also provides `scoopy-*` DNS aliases for the API, frontend, scraper,
+verifier, and egress proxy on their respective Docker networks. Keep
+`cloudflared` on the tunnel network to resolve the frontend and API aliases.
+
 The API entrypoint runs `db:prepare` and `solid_queue:prepare` before Puma
 starts. The scraper waits for the API health check, so a first batch cannot
 run before those preparations finish. If migration fails, the API does not

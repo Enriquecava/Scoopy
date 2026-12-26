@@ -202,8 +202,12 @@ export function createVerifierServer(
         const providerId = Number(body.provider_id);
         const ssn = String(body.ssn ?? '');
 
-        const fileName = await dependencies.verifyProductExist(providerId, ssn);
-        sendJson(res, 200, { file_name: fileName });
+        const result = await dependencies.verifyProductExist(providerId, ssn);
+        sendJson(res, 200, {
+          file_name: result.fileName,
+          product_name: result.productName,
+          brand_name: result.brandName,
+        });
       })
       .catch((error) => {
         if (error instanceof BodyTooLargeError) {

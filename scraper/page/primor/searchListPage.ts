@@ -12,7 +12,15 @@ export class SearchListPage {
   }
 
   async clickItem() {
-    await this.item.click();
+    await this.openProduct();
+  }
+
+  async openProduct(): Promise<void> {
+    await this.product.waitFor({ state: 'visible' });
+    const link = this.product.locator('[data-test="result-link"][href]').first();
+    const href = await link.getAttribute('href');
+    if (!href) throw new Error('Primor product link not found');
+    await this.page.goto(new URL(href, this.page.url()).toString());
   }
 
   async getItemImage(): Promise<Buffer> {

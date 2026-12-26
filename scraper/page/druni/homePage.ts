@@ -10,7 +10,7 @@ export class HomePage {
   constructor(page: Page) {
     this.page = page;
     this.searchBar = page.locator('#search');
-    this.searchInput = page.locator('[name="search[query]"]')
+    this.searchInput = page.locator('#search')
     this.searchButton = page.locator('label[data-role="minisearch-label"]')
     this.continueModalButton = page.getByRole('button', { name: 'Continuar' })
   }
@@ -37,5 +37,6 @@ export class HomePage {
     await this.clickContinueModalButton()
     await this.clickSearchBar()
     await this.typeSearch(reference)
-    }
+    await this.searchInput.press('Enter')
+  }
 }

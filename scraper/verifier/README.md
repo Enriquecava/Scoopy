@@ -11,7 +11,7 @@ Input:
 - `ssn` (provider product identifier used by that tenant)
 
 Output:
-- `Promise<string>` with the generated PNG filename after the screenshot is persisted to `scraper/tmp/screenshot`.
+- Screenshot filename and the product name and brand read from the provider product page. Name and brand can be `null` when the provider does not expose them.
 - On failure, a diagnostic PNG is saved to `scraper/tmp/error-screenshots` before the browser closes.
 
 ## Entry Point
@@ -48,8 +48,8 @@ The verifier resolves the provider implementation using these ids:
 4. Creates a browser context with anti-bot oriented defaults (user-agent, headers, webdriver override).
 5. Fetches the provider base URL from PostgreSQL (`providers.url`).
 6. Runs the provider-specific search flow.
-7. Captures the screenshot as a PNG buffer.
-8. Persists it under `scraper/tmp/screenshot` and returns the generated filename.
+7. Captures the matched search result as a PNG buffer, then opens its product page and reads the product name and brand.
+8. Persists the screenshot under `scraper/tmp/screenshot` and returns the filename and metadata.
 9. Always closes the browser in `finally`.
 
 When verification fails after a page has opened, the current page is captured

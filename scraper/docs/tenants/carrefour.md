@@ -1,40 +1,42 @@
 # Carrefour Tenant Guide
 
-This guide explains the Carrefour search flow and the different ways to identify the product reference used by the scraper.
+This guide documents selectors checked against Carrefour's live supermarket
+storefront.
 
-## Identifier Used
+## Search Flow
 
-Carrefour is searched using the product reference stored in `providers_products.ssn`.
+Carrefour verification uses the product reference in `providers_products.ssn`.
 
-The scraper does not transform this value. It sends the stored reference to Carrefour's search field and expects the tenant search engine to resolve the corresponding product result.
+1. Open `https://www.carrefour.es/` and reject the cookie prompt.
+2. Click `#search-input` to reveal the active search field.
+3. Fill `input[type="search"]` with the stored reference and submit the search.
+4. Capture the first matching result card, then open its product link.
+5. Read the title, brand and product screenshot from the detail page.
 
-## How the Scraper Finds the Product
+Live selectors observed:
 
-The flow is:
-
-1. Open `https://www.carrefour.es/`.
-2. Reject the cookie prompt.
-3. Click the search bar.
-4. Type the reference.
-5. Submit the search with `Enter`.
-6. Read the current price from the search result card.
-
-The relevant selectors are:
-
-- Search container: `#search-input`
-- Search input: `input[type="search"]`
+- Search trigger: `#search-input`
+- Active search field: `input[type="search"]`
 - Search button: `[data-test="search-button"]`
-- Current price card: `[data-test="result-current-price"]`
+- Result price: `[data-test="result-current-price"]`
+- Result card: the result price's ancestor `article`
 
-## Ways to Find the Reference
+## Product Metadata
 
-Common ways to identify the Carrefour reference are:
+On the tested product page:
 
-1. By searching the product name on Carrefour.
-2. Looking in the url and at the end there should be a code like X-XXXXXXXXX-XXXXXX
+- Title: `h1`
+- Brand detail row: `.nutrition-more-info__container` containing
+  `p.info-title` equal to `Marca`, then its `p.info-txt`
+- JSON-LD fallback: schema.org `Product.name`, `Product.brand.name` and `Product.sku`
 
-## Notes
+Validated against the Dodot Sensitive T3+ listing:
 
-- The current implementation includes short waits after cookie handling and search actions because Carrefour is sensitive to timing.
-- The scraper reads the current result price directly from the search results page.
-- If Carrefour changes the search UI, the timing and selectors are the first places to update.
+- Product URL: `https://www.carrefour.es/supermercado/panales-dodot-sensitive-t3-7-11-kg-56-ud/R-prod1000510/p`
+- Search SKU: `0780540000`
+- Product name: `Pañales Dodot Sensitive T3+ (7-11 kg.) 56 ud.`
+- Carrefour's brand field: `DODOT SENSITIVE EXTRA`, mapped to the catalog brand `Dodot`
+
+## Price Scraping
+
+The current price continues to come from `[data-test="result-current-price"]`.

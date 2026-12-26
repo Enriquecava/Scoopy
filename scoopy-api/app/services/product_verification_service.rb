@@ -8,15 +8,16 @@ class ProductVerificationService
     def validate_items!(items)
       raise ArgumentError, "Request must include between 1 and #{MAX_BATCH_SIZE} items" if items.nil? || !items.is_a?(Array) || !items.size.between?(1, MAX_BATCH_SIZE)
 
-      provider_ids = items.filter_map do |item|
+      pairs = items.filter_map do |item|
         next unless item.is_a?(Hash)
 
         provider_id = normalize_provider_id(item["provider_id"] || item[:provider_id])
-        provider_id if provider_id.present?
+        ssn = (item["ssn"] || item[:ssn]).to_s.strip
+        [provider_id, ssn] if provider_id.present? && ssn.present?
       end
 
-      if provider_ids.length != provider_ids.uniq.length
-        raise ArgumentError, "Duplicate provider_id values are not allowed"
+      if pairs.length != pairs.uniq.length
+        raise ArgumentError, "Duplicate provider_id and ssn pairs are not allowed"
       end
     end
 
@@ -101,12 +102,14 @@ class ProductVerificationService
                 product_name: existing_entry.name
               }
             else
-              screenshot_url = verify_product(provider_id, ssn)
+              verification = verify_product(provider_id, ssn)
               {
                 provider_id: provider_id,
                 ssn: ssn,
-                screenshot: screenshot_url,
-                error: nil
+                screenshot: verification[:screenshot],
+                error: nil,
+                product_name: verification[:product_name],
+                brand_name: verification[:brand_name]
               }
             end
           rescue StandardError => e
@@ -157,10 +160,15 @@ class ProductVerificationService
       file_path = TemporaryScreenshotService::DIRECTORY.join(file_name)
       raise StandardError, "Screenshot file was not created" unless file_path.file?
 
-      "/screenshots/#{file_name}"
+      {
+        screenshot: "/screenshots/#{file_name}",
+        product_name: payload["product_name"],
+        brand_name: payload["brand_name"]
+      }
     rescue Net::OpenTimeout, Net::ReadTimeout
       raise StandardError, "Verification timed out"
     end
+
 
     def verifier_url
       ENV.fetch("SCRAPER_VERIFIER_URL", "http://localhost:4000/verify")

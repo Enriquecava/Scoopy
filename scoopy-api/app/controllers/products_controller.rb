@@ -155,9 +155,28 @@ class ProductsController < ApplicationController
       { provider_id: provider_id, ssn: ssn.strip }
     end
 
+    if normalized_provider_products.map { |item| [item[:provider_id], item[:ssn]] }.uniq.length != normalized_provider_products.length
+      render json: { error: "duplicate provider_id and ssn pairs are not allowed" }, status: :bad_request
+      return
+    end
+
+    if normalized_provider_products.length > ProductVerificationService::MAX_BATCH_SIZE
+      render json: { error: "provider_products cannot exceed #{ProductVerificationService::MAX_BATCH_SIZE} items" }, status: :bad_request
+      return
+    end
+
+    requested_brand_id = params[:brand_id]
+    requested_brand_name = params[:brand_name].to_s.strip.presence
+
     begin
       @product = ActiveRecord::Base.transaction do
-        product = Product.create!(name: name)
+        brand = if requested_brand_id.present?
+          Brand.find(requested_brand_id)
+        elsif requested_brand_name.present?
+          normalized_name = normalize_brand_name(requested_brand_name)
+          Brand.all.detect { |candidate| normalize_brand_name(candidate.name) == normalized_name } || Brand.create!(name: requested_brand_name)
+        end
+        product = Product.create!(name: name, brand: brand)
 
         normalized_provider_products.each do |provider_product_data|
           provider_id = provider_product_data[:provider_id]
@@ -397,6 +416,10 @@ class ProductsController < ApplicationController
   end
 
   private
+    def normalize_brand_name(value)
+      I18n.transliterate(value.to_s).strip.downcase.gsub(/\s+/, " ")
+    end
+
     def duplicate_provider_product(provider_id, ssn, excluding_id: nil)
       return if provider_id.blank? || ssn.blank?
 

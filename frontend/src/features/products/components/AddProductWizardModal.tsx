@@ -11,6 +11,8 @@ import { ScreenshotsStep } from './ScreenshotsStep'
 import { StepDots } from './StepDots'
 import { useState } from 'react'
 import { getProductCreationErrorMessage } from '../utils/productCreationError'
+import { getConfirmedProviderProducts, reviewProductIdentity } from '../utils/productVerification'
+import { useNavigate } from 'react-router-dom'
 
 type AddProductWizardModalProps = {
   open: boolean
@@ -19,6 +21,7 @@ type AddProductWizardModalProps = {
 }
 
 export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: AddProductWizardModalProps) {
+  const navigate = useNavigate()
   const { t } = useTranslation()
   const wizard = useAddProductWizard()
   const providersStep = useAddProductProvidersStep({ active: wizard.step === 2 })
@@ -29,6 +32,16 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
   })
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [createdProductId, setCreatedProductId] = useState<string | null>(null)
+  const [acknowledgedTitleReviewKey, setAcknowledgedTitleReviewKey] = useState<string | null>(null)
+  const identityReview = reviewProductIdentity(
+    wizard.name,
+    screenshotsStep.selectedBrandName,
+    screenshotsStep.items,
+    screenshotsStep.brandCatalog,
+  )
+  const titleReviewConfirmed = identityReview.titleReviewItems.length === 0 ||
+    acknowledgedTitleReviewKey === identityReview.confirmationKey
 
   const resetAll = () => {
     wizard.reset()
@@ -36,6 +49,8 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
     screenshotsStep.reset()
     setIsSubmitting(false)
     setSubmitError(null)
+    setCreatedProductId(null)
+    setAcknowledgedTitleReviewKey(null)
   }
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -58,22 +73,25 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
   }
 
   const handleAddProduct = async () => {
+    if (identityReview.brandConflictItems.length > 0 || !titleReviewConfirmed) return
+
     setIsSubmitting(true)
     setSubmitError(null)
 
     try {
-      const provider_products = screenshotsStep.items
-        .filter((item) => item.confirmed && !item.error)
-        .map((item) => ({
-          provider_id: item.providerId,
-          ssn: item.ssn.trim(),
-        }))
+      const provider_products = getConfirmedProviderProducts(screenshotsStep.items)
 
-      await apiClient.post('/products', {
+      const brand_name = screenshotsStep.productBrandName
+
+      const response = await apiClient.post<{ id?: string | number }>('/products', {
         name: wizard.name.trim(),
+        ...(brand_name ? { brand_name } : {}),
         provider_products,
       })
 
+      setCreatedProductId(response.data?.id === undefined || response.data?.id === null
+        ? null
+        : String(response.data.id))
       // Success - move to confirmation step
       wizard.goNext()
       // Notify parent to reload products
@@ -86,8 +104,10 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
   }
 
   const handleFinish = () => {
+    const productId = createdProductId
     resetAll()
     onOpenChange(false)
+    if (productId) navigate(`/products/${productId}`)
   }
 
   const handleExitConfirmCancel = () => {
@@ -103,13 +123,22 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
     onOpenChange(false)
   }
 
-  const isNextDisabled = wizard.step === 1 ? !wizard.canGoNext : wizard.step === 2 ? !providersStep.isValid : false
+  const isNextDisabled = wizard.step === 1
+    ? !wizard.canGoNext
+    : wizard.step === 2
+      ? !providersStep.isValid
+      : wizard.step === 3
+        ? !screenshotsStep.isAllConfirmed ||
+          (screenshotsStep.detectedBrands.length > 1 && !screenshotsStep.selectedBrandName) ||
+          identityReview.brandConflictItems.length > 0 ||
+          !titleReviewConfirmed
+        : false
 
   return (
     <>
       <Dialog.Root open={open} onOpenChange={handleOpenChange}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-slate-950/70" />
+          <Dialog.Overlay className="scoopy-modal-overlay fixed inset-0 z-40" />
           <Dialog.Content
             className="scoopy-dialog fixed left-1/2 top-1/2 z-40 max-h-[85vh] w-full max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto p-8"
             onEscapeKeyDown={(event) => {
@@ -147,7 +176,20 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
               ) : wizard.step === 2 ? (
                 <ProvidersStep providersStep={providersStep} />
               ) : wizard.step === 3 ? (
-                <ScreenshotsStep screenshotsStep={screenshotsStep} />
+                <div className="space-y-4">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-200">{t('products.addProduct.reviewTitle')}</h3>
+                    <p className="mt-2 text-xs text-slate-400">{t('products.addProduct.savedName')}</p>
+                    <p className="mt-1 rounded-lg border border-white/10 bg-slate-950/30 px-3 py-2 text-sm text-slate-100">{wizard.name}</p>
+                  </div>
+                  <ScreenshotsStep
+                    screenshotsStep={screenshotsStep}
+                    savedProductName={wizard.name}
+                    identityReview={identityReview}
+                    titleReviewConfirmed={titleReviewConfirmed}
+                    onConfirmTitleReview={(confirmed) => setAcknowledgedTitleReviewKey(confirmed ? identityReview.confirmationKey : null)}
+                  />
+                </div>
               ) : (
                 <div className="flex flex-col items-center gap-3 py-8 text-center">
                   <CheckCircle2 className="h-10 w-10 text-emerald-400" />
@@ -188,7 +230,7 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
                     <button
                       type="button"
                       onClick={handleAddProduct}
-                      disabled={!screenshotsStep.isAllConfirmed || isSubmitting}
+                      disabled={isNextDisabled || isSubmitting}
                       className="scoopy-primary-button px-4 py-2 text-sm"
                     >
                       {isSubmitting ? t('products.addProduct.submitting') : t('products.addProduct.addProductButton')}
@@ -212,7 +254,7 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
                   onClick={handleFinish}
                   className="scoopy-primary-button px-4 py-2 text-sm"
                 >
-                  {t('products.addProduct.finish')}
+                  {createdProductId ? t('products.addProduct.viewProduct') : t('products.addProduct.finish')}
                 </button>
               </div>
             )}
