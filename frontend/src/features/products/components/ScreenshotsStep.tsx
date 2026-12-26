@@ -1,10 +1,10 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { AlertCircle, CheckCircle2, LoaderCircle, Maximize2, X } from 'lucide-react'
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, LoaderCircle, Maximize2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from '../../../shared/i18n'
 import { useAuth } from '../../../app/providers/AuthProvider'
 import type { useProductScreenshotsStep } from '../hooks/useProductScreenshotsStep'
-import { findCatalogBrand } from '../utils/productVerification'
+import { findCatalogBrand, type ProductIdentityReview } from '../utils/productVerification'
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
 
@@ -74,9 +74,21 @@ function ProviderBadge({ name }: { name: string }) {
   )
 }
 
-type ScreenshotsStepProps = { screenshotsStep: ReturnType<typeof useProductScreenshotsStep> }
+type ScreenshotsStepProps = {
+  screenshotsStep: ReturnType<typeof useProductScreenshotsStep>
+  savedProductName: string
+  identityReview: ProductIdentityReview
+  titleReviewConfirmed: boolean
+  onConfirmTitleReview: (confirmed: boolean) => void
+}
 
-export function ScreenshotsStep({ screenshotsStep }: ScreenshotsStepProps) {
+export function ScreenshotsStep({
+  screenshotsStep,
+  savedProductName,
+  identityReview,
+  titleReviewConfirmed,
+  onConfirmTitleReview,
+}: ScreenshotsStepProps) {
   const { t } = useTranslation()
   const {
     items, loading, error, allFailed, confirmedCount, detectedBrands, selectedBrandName,
@@ -127,6 +139,20 @@ export function ScreenshotsStep({ screenshotsStep }: ScreenshotsStepProps) {
                     {matchedBrand ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertCircle className="h-3.5 w-3.5" />}
                     {matchedBrand ? t('products.addProduct.brandCatalogMatch', { brand: matchedBrand.name }) : t('products.addProduct.brandNotInCatalog')}
                   </p>}
+                  {identityReview.brandConflictItems.some((reviewItem) => reviewItem.rowId === item.rowId) && <p role="status" className="mt-2 flex items-start gap-1.5 text-xs font-medium text-rose-300">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    {t('products.addProduct.brandConflictRow', { detected: item.brandName ?? '', expected: screenshotsStep.selectedBrandName })}
+                  </p>}
+                  {identityReview.missingBrandItems.some((reviewItem) => reviewItem.rowId === item.rowId) && <p role="status" className="mt-2 flex items-start gap-1.5 text-xs text-amber-200">
+                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    {t('products.addProduct.brandMissingWarning')}
+                  </p>}
+                  {identityReview.titleReviewItems.some((reviewItem) => reviewItem.rowId === item.rowId) && <p role="status" className="mt-2 flex items-start gap-1.5 text-xs text-amber-200">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    {item.productName
+                      ? t('products.addProduct.titleMismatchWarning', { savedName: savedProductName })
+                      : t('products.addProduct.titleMissingWarning')}
+                  </p>}
                   <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-slate-200">
                     <input type="checkbox" checked={item.confirmed} onChange={() => toggleConfirm(item.rowId)} className="h-4 w-4 rounded border-white/20 bg-slate-950/70 accent-cyan-500" />
                     {t('products.addProduct.confirmMatch')}
@@ -143,12 +169,47 @@ export function ScreenshotsStep({ screenshotsStep }: ScreenshotsStepProps) {
         {selectedBrandName && selectedCatalogBrand ? <div className="flex items-center gap-2 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm font-medium text-emerald-200"><CheckCircle2 className="h-4 w-4 shrink-0" />{t('products.addProduct.productBrandExisting', { brand: selectedCatalogBrand.name })}</div> : selectedBrandName ? <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-amber-400/30 bg-amber-500/5 px-3 py-2 text-sm text-amber-100"><input type="checkbox" checked={addNewBrand} onChange={(event) => toggleAddNewBrand(event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-cyan-500" /><span><span className="font-medium">{t('products.addProduct.addBrandToCatalog', { brand: selectedBrandName })}</span><span className="mt-0.5 block text-xs text-slate-400">{t('products.addProduct.addBrandHint')}</span></span></label> : null}
       </section>}
 
+      {identityReview.brandConflictItems.length > 0 && <div role="alert" className="rounded-xl border border-rose-400/35 bg-rose-500/[0.08] p-3 text-xs leading-5 text-rose-200">
+        {t('products.addProduct.brandConflictBlocked', { brand: selectedBrandName })}
+      </div>}
+
+      {identityReview.titleReviewItems.length > 0 && <section className="space-y-3 rounded-xl border border-amber-300/25 bg-amber-300/[0.05] p-3" aria-labelledby="product-title-review-heading">
+        <div>
+          <h4 id="product-title-review-heading" className="flex items-center gap-2 text-sm font-semibold text-amber-100">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            {t('products.addProduct.titleReviewHeading')}
+          </h4>
+          <p className="mt-1 text-xs leading-5 text-amber-100/80">
+            {t('products.addProduct.titleReviewBody', { savedName: savedProductName })}
+          </p>
+        </div>
+        <ul className="space-y-1 text-xs text-slate-300">
+          {identityReview.titleReviewItems.map((item) => <li key={item.rowId} className="break-words">
+            <span className="font-medium text-slate-100">{item.providerName}</span>
+            {item.productName ? ` · ${item.productName}` : ` · ${t('products.addProduct.titleMissingWarning')}`}
+          </li>)}
+        </ul>
+        <label className="flex cursor-pointer items-start gap-2 border-t border-amber-200/10 pt-3 text-xs leading-5 text-amber-50">
+          <input
+            type="checkbox"
+            checked={titleReviewConfirmed}
+            onChange={(event) => onConfirmTitleReview(event.target.checked)}
+            className="mt-1 h-4 w-4 shrink-0 accent-cyan-500"
+          />
+          <span>{t('products.addProduct.titleReviewConfirm')}</span>
+        </label>
+      </section>}
+
       <Dialog.Root open={Boolean(expandedScreenshot)} onOpenChange={(open) => { if (!open) setExpandedScreenshot(null) }}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-[60] bg-slate-950/85" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-[60] max-h-[90vh] w-[min(92vw,900px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/15 bg-slate-950 p-4 shadow-2xl">
-            <div className="mb-3 flex items-center justify-between"><Dialog.Title className="text-sm font-semibold text-slate-100">{expandedScreenshot?.provider}</Dialog.Title><Dialog.Close className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white" aria-label={t('products.addProduct.closeScreenshot')}><X className="h-5 w-5" /></Dialog.Close></div>
-            {expandedScreenshot && <div className="flex h-[78vh] justify-center"><ScreenshotImage key={expandedScreenshot.url} screenshotUrl={expandedScreenshot.url} providerName={expandedScreenshot.provider} /></div>}
+          <Dialog.Overlay className="scoopy-modal-overlay fixed inset-0 z-[60]" />
+          <Dialog.Content className="scoopy-dialog fixed left-1/2 top-1/2 z-[60] max-h-[90vh] w-[min(92vw,900px)] -translate-x-1/2 -translate-y-1/2 overflow-hidden p-4 sm:p-5">
+            <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-3">
+              <Dialog.Title className="text-sm font-semibold text-slate-100">{expandedScreenshot?.provider}</Dialog.Title>
+              <Dialog.Description className="sr-only">{t('products.addProduct.closeScreenshot')}</Dialog.Description>
+              <Dialog.Close className="rounded-lg border border-white/10 bg-white/[0.03] p-1.5 text-slate-400 transition hover:border-cyan-300/25 hover:bg-cyan-300/[0.07] hover:text-cyan-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" aria-label={t('products.addProduct.closeScreenshot')}><X className="h-5 w-5" /></Dialog.Close>
+            </div>
+            {expandedScreenshot && <div className="flex h-[min(76vh,720px)] min-h-0 justify-center"><ScreenshotImage key={expandedScreenshot.url} screenshotUrl={expandedScreenshot.url} providerName={expandedScreenshot.provider} /></div>}
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
