@@ -1,44 +1,43 @@
 # Primor Tenant Guide
 
-This guide explains the Primor search flow and the different ways to identify the product reference used by the scraper.
+This guide documents the Primor selectors checked against the live storefront.
 
-## Identifier Used
+## Search Flow
 
-Primor is searched using the product reference stored in `providers_products.ssn`.
-
-The scraper sends that value to Primor's search input, submits the search, and reads the visible result price.
-
-## How the Scraper Finds the Product
-
-The flow is:
+Primor verification uses the catalog reference stored in `providers_products.ssn`.
 
 1. Open `https://www.primor.eu/es_es/`.
-2. Close the initial continuation modal by clicking `Continuar`.
-3. Click the search input.
-4. Type the product reference.
-5. Click the search button.
-6. Read the visible product price from the results card.
+2. Handle the cookie prompt.
+3. Fill `[data-test="search-input"]` and submit with `[data-test="search-button"]`.
+4. Capture the matching product card and open its `[data-test="result-link"]`.
+5. Read the name and brand from the product detail page.
 
-The relevant selectors are:
+Live selectors observed:
 
 - Search input: `[data-test="search-input"]`
 - Search button: `[data-test="search-button"]`
-- Sale price card: `[class="dfd-card-price dfd-card-price--sale"]`
-- Regular price card: `[class="dfd-card-price"]`
+- Product result card: `[data-test="search-grid-result"]`
+- Result title/image link: `[data-test="result-link"]`
+- Sale price: `[data-test="result-current-price"]`
 
-## Ways to Find the Reference
+The numeric suffix in the example URL (`150069`) is a page/product entity ID
+and does not return search results. The catalog reference `0TO02343` does return
+the example product in Primor search.
 
-Common ways to identify the Primor reference are:
+## Product Metadata
 
-1. From the Primor site search for the product so just 1 appear.
-2. Open the network tab in the devtools panel.
-3. Reload the search page.
-4. search for `https://api.empathy.co/search/v1/query/primor/search?`
-5. Go to preview
-6. Go to catalog > content > element position 
-7. And get the sku property value
+For `https://www.primor.eu/es_es/clarins-estuche-double-serum-150069.html`,
+the live page has:
 
-## Notes
+- Name: `span[data-ui-id="page-title-wrapper"]` (`Estuche Double Serum`)
+- Brand: `h1.page-title a[href]` (`Clarins`)
+- JSON-LD name and brand: `gs1:productName` and `gs1:brand.gs1:brandName`
 
-- The scraper prefers the sale price when it exists, and falls back to the regular price otherwise.
-- If Primor changes the card structure, both price selectors may need to be adjusted.
+The verifier should prefer those focused heading locators and use JSON-LD as a
+fallback. The page publishes GTIN `3666057467592`; its search result exposes
+catalog id `0TO02343`.
+
+## Price Scraping
+
+The scraper prefers `[data-test="result-current-price"]`, which is the sale
+price when present, and falls back to `[class="dfd-card-price"]`.

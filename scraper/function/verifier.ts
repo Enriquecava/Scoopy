@@ -72,7 +72,7 @@ async function withDeadline<T>(
 export async function verifyProductExist(
   provider_id: number,
   ssn: string,
-): Promise<string> {
+): Promise<{ fileName: string; productName: string | null; brandName: string | null }> {
   if (!ssn || ssn.trim() === '') {
     logger.warn(
       { event: VERIFIER_LOG_EVENT.INVALID_PRODUCT_INPUT, ssn, provider_id },
@@ -189,9 +189,13 @@ export async function verifyProductExist(
 
     const fileName = `${crypto.randomUUID()}.png`;
     const filePath = path.join(screenshotDir, fileName);
-    await fs.writeFile(filePath, result);
+    await fs.writeFile(filePath, result.screenshot);
 
-    return fileName;
+    return {
+      fileName,
+      productName: result.productName,
+      brandName: result.brandName,
+    };
   } catch (error) {
     await captureVerifierFailure(error);
     logger.error(

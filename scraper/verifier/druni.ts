@@ -2,6 +2,7 @@
 import { CookiesPage } from '../page/druni/cookiesPage';
 import { HomePage } from '../page/druni/homePage';
 import { SearchListPage } from '../page/druni/searchListPage';
+import { ProductPage } from '../page/druni/productPage';
 import { logger, normalizeLogError, VERIFIER_LOG_EVENT } from '../utils/logger';
 import { VerifierFn } from '../utils/types';
 
@@ -20,15 +21,19 @@ export const druniVerifier: VerifierFn = async ({ context, productId, url }) => 
     
     await cookiesPage.clickRejectButton();
     await homePage.searchForReference(productId);
-    await page.waitForTimeout(300)
-    const image = await searchListPage.getItemImage()
+    await page.waitForLoadState('domcontentloaded');
+    const screenshot = await searchListPage.getItemImage()
+    await searchListPage.openProduct();
+    const productPage = new ProductPage(page, productId);
+    const productName = await productPage.getProductName();
+    const brandName = await productPage.getBrandName();
     logger.info(
       { event: VERIFIER_LOG_EVENT.VERIFICATION_IMAGE_OBTAINED, provider: 'druni', productId },
       'Druni product image obtained',
     );
     //const base64 = image.toString('base64');
     //const dataUri = `data:image/png;base64,${base64}`;
-    return image;
+    return { screenshot, productName, brandName };
   } catch (error) {
     logger.error(
       {

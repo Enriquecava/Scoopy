@@ -7,7 +7,13 @@ export type ScraperInput = {
 };
 
 export type ScraperFn = (input: ScraperInput) => Promise<number>;
-export type VerifierFn = (input: ScraperInput) => Promise<Buffer>;
+export type VerifierResult = {
+  screenshot: Buffer;
+  productName: string | null;
+  brandName: string | null;
+};
+
+export type VerifierFn = (input: ScraperInput) => Promise<VerifierResult>;
 
 export type IdentifierInput = {
   context: BrowserContext,
