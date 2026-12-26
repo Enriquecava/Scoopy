@@ -12,6 +12,7 @@ import { StepDots } from './StepDots'
 import { useState } from 'react'
 import { getProductCreationErrorMessage } from '../utils/productCreationError'
 import { getConfirmedProviderProducts } from '../utils/productVerification'
+import { useNavigate } from 'react-router-dom'
 
 type AddProductWizardModalProps = {
   open: boolean
@@ -20,6 +21,7 @@ type AddProductWizardModalProps = {
 }
 
 export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: AddProductWizardModalProps) {
+  const navigate = useNavigate()
   const { t } = useTranslation()
   const wizard = useAddProductWizard()
   const providersStep = useAddProductProvidersStep({ active: wizard.step === 2 })
@@ -30,6 +32,7 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
   })
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [createdProductId, setCreatedProductId] = useState<string | null>(null)
 
   const resetAll = () => {
     wizard.reset()
@@ -37,6 +40,7 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
     screenshotsStep.reset()
     setIsSubmitting(false)
     setSubmitError(null)
+    setCreatedProductId(null)
   }
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -67,12 +71,15 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
 
       const brand_name = screenshotsStep.productBrandName
 
-      await apiClient.post('/products', {
+      const response = await apiClient.post<{ id?: string | number }>('/products', {
         name: wizard.name.trim(),
         ...(brand_name ? { brand_name } : {}),
         provider_products,
       })
 
+      setCreatedProductId(response.data?.id === undefined || response.data?.id === null
+        ? null
+        : String(response.data.id))
       // Success - move to confirmation step
       wizard.goNext()
       // Notify parent to reload products
@@ -85,8 +92,10 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
   }
 
   const handleFinish = () => {
+    const productId = createdProductId
     resetAll()
     onOpenChange(false)
+    if (productId) navigate(`/products/${productId}`)
   }
 
   const handleExitConfirmCancel = () => {
@@ -224,7 +233,7 @@ export function AddProductWizardModal({ open, onOpenChange, onProductCreated }: 
                   onClick={handleFinish}
                   className="scoopy-primary-button px-4 py-2 text-sm"
                 >
-                  {t('products.addProduct.finish')}
+                  {createdProductId ? t('products.addProduct.viewProduct') : t('products.addProduct.finish')}
                 </button>
               </div>
             )}
