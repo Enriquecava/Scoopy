@@ -8,6 +8,38 @@ type MainLayoutProps = {
   children: ReactNode
 }
 
+function NavigationItems({ role }: { role: 'user' | 'admin' | null }) {
+  const { t } = useTranslation()
+
+  return (
+    <>
+      <NavLink
+        to="/products"
+        className={({ isActive }) => `scoopy-nav-link text-sm ${isActive ? 'text-cyan-100' : ''}`}
+      >
+        {t('products.sectionTitle')}
+      </NavLink>
+      {role === 'admin' ? (
+        <NavLink
+          to="/admin"
+          className={({ isActive }) => `scoopy-nav-link text-sm ${isActive ? 'text-cyan-100' : ''}`}
+        >
+          {t('admin.title')}
+        </NavLink>
+      ) : null}
+      <button type="button" disabled aria-disabled="true" className="scoopy-nav-link cursor-not-allowed text-sm opacity-45">
+        {t('common.alerts')}
+      </button>
+      <button type="button" disabled aria-disabled="true" className="scoopy-nav-link cursor-not-allowed text-sm opacity-45">
+        {t('common.reports')}
+      </button>
+      <button type="button" disabled aria-disabled="true" className="scoopy-nav-link cursor-not-allowed text-sm opacity-45">
+        {t('common.settings')}
+      </button>
+    </>
+  )
+}
+
 export function MainLayout({ children }: MainLayoutProps) {
   const { logout, role } = useAuth()
   const navigate = useNavigate()
@@ -28,28 +60,10 @@ export function MainLayout({ children }: MainLayoutProps) {
           </Link>
 
           <nav aria-label={t('common.mainNavigation')} className="hidden items-center gap-1 md:flex">
-            <NavLink
-              to="/products"
-              className={({ isActive }) => `scoopy-nav-link text-sm ${isActive ? 'text-cyan-100' : ''}`}
-            >
-              {t('products.sectionTitle')}
-            </NavLink>
-            {role === 'admin' ? (
-              <NavLink
-                to="/admin"
-                className={({ isActive }) => `scoopy-nav-link text-sm ${isActive ? 'text-cyan-100' : ''}`}
-              >
-                {t('admin.title')}
-              </NavLink>
-            ) : null}
+            <NavigationItems role={role} />
           </nav>
 
           <div className="flex items-center gap-2">
-            {role === 'admin' ? (
-              <Link to="/admin" className="scoopy-secondary-button px-2 py-2 text-xs md:hidden">
-                {t('admin.title')}
-              </Link>
-            ) : null}
             <button
               type="button"
               onClick={() => setLocale(locale === 'es' ? 'en' : 'es')}
@@ -67,6 +81,9 @@ export function MainLayout({ children }: MainLayoutProps) {
             </button>
           </div>
         </div>
+        <nav aria-label={t('common.mainNavigation')} className="flex gap-1 overflow-x-auto px-4 pb-3 md:hidden">
+          <NavigationItems role={role} />
+        </nav>
       </header>
 
       <main className="scoopy-main">{children}</main>
