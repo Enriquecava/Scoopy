@@ -1,5 +1,5 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { LogOut } from 'lucide-react'
+import { BarChart3, Bell, House, LogOut, Search, Settings, Shield, Tag } from 'lucide-react'
 import { useAuth } from '../providers/AuthProvider'
 import { useTranslation } from '../../shared/i18n'
 import type { ReactNode } from 'react'
@@ -8,35 +8,45 @@ type MainLayoutProps = {
   children: ReactNode
 }
 
-function NavigationItems({ role }: { role: 'user' | 'admin' | null }) {
+function SidebarNavigation({ role }: { role: 'user' | 'admin' | null }) {
   const { t } = useTranslation()
 
+  const linkClassName = ({ isActive }: { isActive: boolean }) =>
+    `scoopy-sidebar-link${isActive ? ' is-active' : ''}`
+
   return (
-    <>
-      <NavLink
-        to="/products"
-        className={({ isActive }) => `scoopy-nav-link text-sm ${isActive ? 'text-cyan-100' : ''}`}
-      >
-        {t('products.sectionTitle')}
+    <nav aria-label={t('common.mainNavigation')} className="scoopy-sidebar-nav">
+      <NavLink to="/home" end className={linkClassName}>
+        <House aria-hidden="true" className="h-5 w-5 shrink-0" />
+        <span>{t('common.home')}</span>
       </NavLink>
+      <button type="button" disabled aria-disabled="true" className="scoopy-sidebar-link is-disabled">
+        <Search aria-hidden="true" className="h-5 w-5 shrink-0" />
+        <span>{t('common.search')}</span>
+      </button>
+      <NavLink to="/products" className={linkClassName}>
+        <Tag aria-hidden="true" className="h-5 w-5 shrink-0" />
+        <span>{t('products.sectionTitle')}</span>
+      </NavLink>
+      <button type="button" disabled aria-disabled="true" className="scoopy-sidebar-link is-disabled">
+        <Bell aria-hidden="true" className="h-5 w-5 shrink-0" />
+        <span>{t('common.alerts')}</span>
+      </button>
+      <button type="button" disabled aria-disabled="true" className="scoopy-sidebar-link is-disabled">
+        <BarChart3 aria-hidden="true" className="h-5 w-5 shrink-0" />
+        <span>{t('common.reports')}</span>
+      </button>
+      <button type="button" disabled aria-disabled="true" className="scoopy-sidebar-link is-disabled">
+        <Settings aria-hidden="true" className="h-5 w-5 shrink-0" />
+        <span>{t('common.settings')}</span>
+      </button>
       {role === 'admin' ? (
-        <NavLink
-          to="/admin"
-          className={({ isActive }) => `scoopy-nav-link text-sm ${isActive ? 'text-cyan-100' : ''}`}
-        >
-          {t('admin.title')}
+        <NavLink to="/admin" className={linkClassName}>
+          <Shield aria-hidden="true" className="h-5 w-5 shrink-0" />
+          <span>{t('admin.title')}</span>
         </NavLink>
       ) : null}
-      <button type="button" disabled aria-disabled="true" className="scoopy-nav-link cursor-not-allowed text-sm opacity-45">
-        {t('common.alerts')}
-      </button>
-      <button type="button" disabled aria-disabled="true" className="scoopy-nav-link cursor-not-allowed text-sm opacity-45">
-        {t('common.reports')}
-      </button>
-      <button type="button" disabled aria-disabled="true" className="scoopy-nav-link cursor-not-allowed text-sm opacity-45">
-        {t('common.settings')}
-      </button>
-    </>
+    </nav>
   )
 }
 
@@ -53,15 +63,11 @@ export function MainLayout({ children }: MainLayoutProps) {
   return (
     <div className="scoopy-app">
       <header className="scoopy-header">
-        <div className="scoopy-header-inner flex items-center justify-between gap-5">
-          <Link to="/products" className="flex items-center gap-2 text-lg font-semibold">
+        <div className="scoopy-topbar-inner flex items-center justify-between gap-5">
+          <Link to="/home" className="flex items-center gap-2 text-lg font-semibold">
             <img src="/logo.png" alt="" className="h-6 w-6 rounded-md object-cover" />
             {t('common.brand')}
           </Link>
-
-          <nav aria-label={t('common.mainNavigation')} className="hidden items-center gap-1 md:flex">
-            <NavigationItems role={role} />
-          </nav>
 
           <div className="flex items-center gap-2">
             <button
@@ -81,12 +87,14 @@ export function MainLayout({ children }: MainLayoutProps) {
             </button>
           </div>
         </div>
-        <nav aria-label={t('common.mainNavigation')} className="flex gap-1 overflow-x-auto px-4 pb-3 md:hidden">
-          <NavigationItems role={role} />
-        </nav>
       </header>
 
-      <main className="scoopy-main">{children}</main>
+      <div className="scoopy-app-body">
+        <aside className="scoopy-sidebar">
+          <SidebarNavigation role={role} />
+        </aside>
+        <main className="scoopy-main">{children}</main>
+      </div>
     </div>
   )
 }
