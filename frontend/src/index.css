@@ -52,23 +52,89 @@ input {
 }
 
 .scoopy-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   border-bottom: 1px solid var(--scoopy-border);
   background: rgba(14, 23, 37, 0.88);
   backdrop-filter: blur(18px);
 }
 
-.scoopy-header-inner,
-.scoopy-main {
+.scoopy-topbar-inner {
   width: min(100% - 48px, 1320px);
   margin-inline: auto;
 }
 
-.scoopy-header-inner {
+.scoopy-topbar-inner {
   min-height: 68px;
 }
 
+.scoopy-app-body {
+  display: flex;
+  min-height: calc(100vh - 69px);
+}
+
+.scoopy-sidebar {
+  position: sticky;
+  top: 69px;
+  flex: 0 0 196px;
+  align-self: flex-start;
+  height: calc(100vh - 69px);
+  overflow-y: auto;
+  border-right: 1px solid rgba(135, 166, 207, 0.3);
+  background: rgba(3, 10, 25, 0.92);
+  padding: 20px 10px;
+}
+
+.scoopy-sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.scoopy-sidebar-link {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: #e6edf7;
+  padding: 10px 12px;
+  text-align: left;
+  text-decoration: none;
+  transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
+}
+
+.scoopy-sidebar-link:hover:not(.is-disabled),
+.scoopy-sidebar-link.is-active {
+  border-color: rgba(0, 216, 225, 0.2);
+  background: linear-gradient(100deg, rgba(0, 190, 207, 0.25), rgba(0, 190, 207, 0.12));
+  color: #55f0f3;
+}
+
+.scoopy-sidebar-link.is-active {
+  font-weight: 650;
+}
+
+.scoopy-sidebar-link.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.scoopy-sidebar-link:focus-visible {
+  outline: 2px solid var(--scoopy-accent-strong);
+  outline-offset: 2px;
+}
+
 .scoopy-main {
+  width: min(100%, 1320px);
+  min-width: 0;
+  margin-inline: auto;
   padding-block: 34px 52px;
+  padding-inline: clamp(20px, 3vw, 48px);
 }
 
 .scoopy-brand-mark {
@@ -676,13 +742,13 @@ input {
 }
 
 @media (max-width: 640px) {
-  .scoopy-header-inner,
-  .scoopy-main {
+  .scoopy-topbar-inner {
     width: min(100% - 28px, 1320px);
   }
 
   .scoopy-main {
     padding-block: 23px 36px;
+    padding-inline: 14px;
   }
 
   .scoopy-category-tile {
@@ -721,5 +787,38 @@ input {
 
   .scoopy-brand-section {
     padding: 17px;
+  }
+}
+
+@media (max-width: 767px) {
+  .scoopy-app-body {
+    display: block;
+  }
+
+  .scoopy-sidebar {
+    position: static;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid rgba(135, 166, 207, 0.3);
+    padding: 8px 10px;
+  }
+
+  .scoopy-sidebar-nav {
+    flex-direction: row;
+    gap: 4px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+
+  .scoopy-sidebar-link {
+    width: auto;
+    flex: 0 0 auto;
+    min-height: 40px;
+    gap: 8px;
+    padding: 8px 10px;
+    white-space: nowrap;
   }
 }
