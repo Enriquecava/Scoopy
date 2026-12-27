@@ -211,9 +211,9 @@ export function ProductIdentifierLookup() {
 
       <Dialog.Root open={isLoading}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-md" />
+          <Dialog.Overlay className="scoopy-modal-overlay fixed inset-0 z-[60]" />
           <Dialog.Content
-            className="fixed left-1/2 top-1/2 z-[60] w-[calc(100%-32px)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[21px] border border-cyan-300/20 bg-gradient-to-br from-slate-800 to-slate-900 p-7 text-center shadow-2xl shadow-black/50 sm:p-8"
+            className="scoopy-dialog fixed left-1/2 top-1/2 z-[60] w-[calc(100%-32px)] max-w-md -translate-x-1/2 -translate-y-1/2 p-6 text-center sm:p-8"
             onEscapeKeyDown={(event) => event.preventDefault()}
             onPointerDownOutside={(event) => event.preventDefault()}
           >

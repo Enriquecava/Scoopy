@@ -9,6 +9,8 @@ class ProductVerificationItemJobTest < ActiveJob::TestCase
       provider_id: 1,
       ssn: "ABC123",
       screenshot: "/screenshots/#{SecureRandom.uuid}.png",
+      product_name: "Detected product",
+      brand_name: "Detected brand",
       error: nil
     }
 
@@ -25,6 +27,8 @@ class ProductVerificationItemJobTest < ActiveJob::TestCase
     assert batch.reload.completed?
     assert_equal 1, batch.success_count
     assert_equal result[:screenshot], item.screenshot
+    assert_equal result[:product_name], item.product_name
+    assert_equal result[:brand_name], item.brand_name
   end
 
   test "should not process an item from a failed batch" do

@@ -8,14 +8,23 @@ export class SearchListPage {
   constructor(page: Page) {
     this.page = page;
     this.item = page.locator('[data-test="result-current-price"]')
+    this.product = page.locator('[data-test="result-current-price"]').first().locator('xpath=ancestor::article').first();
   }
 
   async clickItem() {
-    await this.item.click();
+    await this.openProduct();
+  }
+
+  async openProduct(): Promise<void> {
+    await this.product.waitFor({ state: 'visible' });
+    const link = this.product.locator('a[href]').first();
+    const href = await link.getAttribute('href');
+    if (!href) throw new Error('Carrefour product link not found');
+    await this.page.goto(new URL(href, this.page.url()).toString());
   }
 
   async getItemImage(): Promise<Buffer> {
-    const image = await this.item.locator('xpath=ancestor::article').first().screenshot();
+    const image = await this.product.screenshot();
     if (!image) {
       throw new Error(`Image not found`);
     }

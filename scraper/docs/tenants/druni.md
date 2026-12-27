@@ -1,41 +1,44 @@
 # Druni Tenant Guide
 
-This guide explains the Druni search flow and how to locate the product reference used by the scraper.
+This guide documents the Druni selectors checked against the live storefront.
 
-## Identifier Used
+## Search Flow
 
 Druni is searched using the product reference stored in `providers_products.ssn`.
 
-The scraper enters that value into Druni's search field, submits the search, and then reads the current price from the search results page.
-
-## How the Scraper Finds the Product
-
-The flow is:
-
 1. Open `https://www.druni.es/`.
-2. Reject the cookie prompt.
-3. Open the search area.
-4. Type the product reference.
-5. Submit the search with `Enter`.
-6. Read the current price from the search results.
+2. Reject the cookie prompt and dismiss the optional “Continuar” dialog.
+3. Fill `#search` (the live input has `name="q"`).
+4. Submit with `Enter`.
+5. Select the first product result, excluding brand/category cards.
+6. Save the result card screenshot, open its product link, then read the product metadata.
 
-The relevant selectors are:
+Live selectors observed:
 
-- Search entry point: `#search-input`
-- Search input: `input[type="search"]`
-- Search button: `[data-test="search-button"]`
-- Current price: `[data-test="result-current-price"]`
+- Search input: `#search`
+- Product result card: `.dfd-card-live:has(.dfd-card-type-product)`
+- Product link: `.dfd-card-link[href]`
+- Product heading: `h1 .flex.gap-2`
+- Brand link in heading: `h1 a[href*="marcas/"]`
 
-## Ways to Find the Reference
+## Product Metadata
 
-Common ways to identify the Druni reference are:
+Druni product pages expose schema.org JSON-LD. Single products use `Product` with
+`name`, `brand.name`, and `sku`. Configurable products can use `ProductGroup`
+with variant SKUs in `hasVariant`; the verifier selects the matching variant
+name when its SKU matches the searched reference. The visible heading and brand
+link are fallbacks.
 
-1. By searching the product on Druni so just 1 option appear.
-2. Open the inspector and search for sku.
-3. There will be a `<script>` with the product information.
-4. Copy the sku value
+Validated live against:
 
-## Notes
+- Product URL: `https://www.druni.es/a-game-10-geek-gorgeous-serum-facial-01-retinal`
+- SKU: `1457538`
+- Extracted product name: `A-Game 10`
+- Extracted brand: `GEEK & GORGEOUS`
 
-- The scraper currently reads the first current-price result returned by the search results page.
-- If Druni changes the search markup, the `data-test` attributes will likely need to be updated.
+## Price Scraping
+
+The existing price selectors remain:
+
+- Sale price: `.dfd-card-price.dfd-card-price--sale`
+- Regular price: `.dfd-card-price`

@@ -8,7 +8,6 @@ type ProvidersStepProps = {
 export function ProvidersStep({ providersStep }: ProvidersStepProps) {
   const { t } = useTranslation()
   const {
-    providers,
     providersLoading,
     providersError,
     retryProviders,
@@ -18,6 +17,7 @@ export function ProvidersStep({ providersStep }: ProvidersStepProps) {
     updateRowProvider,
     updateRowSsn,
     availableProvidersForRow,
+    maxRows,
   } = providersStep
 
   if (providersLoading) {
@@ -37,14 +37,15 @@ export function ProvidersStep({ providersStep }: ProvidersStepProps) {
 
   return (
     <div className="space-y-4">
-      {rows.map((row) => {
+      <p className="text-sm text-slate-400">{t('products.addProduct.providerBatchHint', { max: maxRows })}</p>
+      {rows.map((row, index) => {
         const availableProviders = availableProvidersForRow(row.id)
 
         return (
           <div key={row.id} className="flex items-start gap-2">
             <div className="flex-1">
               <label htmlFor={`provider-select-${row.id}`} className="text-xs font-medium text-slate-400">
-                {t('products.addProduct.providerLabel')}
+                {t('products.addProduct.providerRowLabel', { index: index + 1 })}
               </label>
               <select
                 id={`provider-select-${row.id}`}
@@ -94,10 +95,10 @@ export function ProvidersStep({ providersStep }: ProvidersStepProps) {
       <button
         type="button"
         onClick={addRow}
-        disabled={rows.length >= providers.length}
+        disabled={rows.length >= maxRows}
         className="scoopy-secondary-button w-full border-dashed px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {t('products.addProduct.addProvider')}
+        {t('products.addProduct.addProvider')} · {rows.length}/{maxRows}
       </button>
     </div>
   )

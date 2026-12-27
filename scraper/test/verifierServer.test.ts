@@ -7,6 +7,11 @@ import { ProductIdentifierError } from '../function/identify';
 
 const INTERNAL_TOKEN = 'test-internal-token';
 const AUTHORIZATION = { Authorization: `Bearer ${INTERNAL_TOKEN}` };
+const VERIFIER_RESULT = {
+  fileName: 'verified.png',
+  productName: 'Producto detectado',
+  brandName: 'Marca detectada',
+};
 
 function createTestServer(
   dependencies: Parameters<typeof createVerifierServer>[0],
@@ -34,7 +39,7 @@ test('POST /identify returns extracted variants', async () => {
   const variants = [{ variante: '50 ml', sku: '4AM02783' }];
   const calls: Array<[number, string]> = [];
   const server = createTestServer({
-    verifyProductExist: async () => 'verified.png',
+    verifyProductExist: async () => VERIFIER_RESULT,
     extractProductIdentifier: async (providerId, productUrl) => {
       calls.push([providerId, productUrl]);
       return variants;
@@ -62,7 +67,7 @@ test('POST /identify returns extracted variants', async () => {
 
 test('POST /identify rejects unsupported providers before extraction', async () => {
   const server = createTestServer({
-    verifyProductExist: async () => 'verified.png',
+    verifyProductExist: async () => VERIFIER_RESULT,
     extractProductIdentifier: async () => {
       throw new Error('Extractor should not be called for invalid input');
     },
@@ -85,7 +90,7 @@ test('POST /identify rejects unsupported providers before extraction', async () 
 
 test('POST /identify returns a not-found response when no SKU is found', async () => {
   const server = createTestServer({
-    verifyProductExist: async () => 'verified.png',
+    verifyProductExist: async () => VERIFIER_RESULT,
     extractProductIdentifier: async () => {
       throw new ProductIdentifierError('identifier_not_found');
     },
@@ -106,12 +111,12 @@ test('POST /identify returns a not-found response when no SKU is found', async (
   }
 });
 
-test('POST /verify keeps returning the screenshot filename', async () => {
+test('POST /verify returns the screenshot filename with extracted product metadata', async () => {
   const calls: Array<[number, string]> = [];
   const server = createTestServer({
     verifyProductExist: async (providerId, ssn) => {
       calls.push([providerId, ssn]);
-      return 'verified.png';
+      return VERIFIER_RESULT;
     },
     extractProductIdentifier: async () => [],
   });
@@ -125,7 +130,11 @@ test('POST /verify keeps returning the screenshot filename', async () => {
     });
 
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { file_name: 'verified.png' });
+    assert.deepEqual(await response.json(), {
+      file_name: 'verified.png',
+      product_name: 'Producto detectado',
+      brand_name: 'Marca detectada',
+    });
     assert.deepEqual(calls, [[1, 'ABC123']]);
   } finally {
     await stopServer(server);
@@ -134,7 +143,7 @@ test('POST /verify keeps returning the screenshot filename', async () => {
 
 test('POST /identify requires the internal bearer token', async () => {
   const server = createTestServer({
-    verifyProductExist: async () => 'verified.png',
+    verifyProductExist: async () => VERIFIER_RESULT,
     extractProductIdentifier: async () => {
       throw new Error('Extractor should not be called for unauthorized input');
     },
@@ -180,7 +189,7 @@ test('POST /verify requires the internal bearer token', async () => {
 
 test('POST /identify rejects URLs outside the selected provider', async () => {
   const server = createTestServer({
-    verifyProductExist: async () => 'verified.png',
+    verifyProductExist: async () => VERIFIER_RESULT,
     extractProductIdentifier: async () => {
       throw new Error('Extractor should not be called for an invalid URL');
     },
@@ -203,7 +212,7 @@ test('POST /identify rejects URLs outside the selected provider', async () => {
 
 test('POST /identify rejects request bodies larger than the configured maximum', async () => {
   const server = createTestServer({
-    verifyProductExist: async () => 'verified.png',
+    verifyProductExist: async () => VERIFIER_RESULT,
     extractProductIdentifier: async () => {
       throw new Error('Extractor should not be called for an oversized body');
     },

@@ -397,6 +397,11 @@ input {
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.5);
 }
 
+.scoopy-modal-overlay {
+  background: rgba(2, 6, 23, 0.78);
+  backdrop-filter: blur(7px);
+}
+
 @media (max-width: 640px) {
   .scoopy-header-inner,
   .scoopy-main {
