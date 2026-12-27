@@ -4,8 +4,11 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  Droplets,
   LoaderCircle,
+  PackageOpen,
   Search,
+  Sparkles,
 } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../../shared/api/client'
