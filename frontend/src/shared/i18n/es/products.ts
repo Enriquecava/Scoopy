@@ -15,6 +15,7 @@ export const products = {
     categoryProductCount: '{{count}} productos',
     categoryProductCountOne: '1 producto',
     categoryEmpty: 'Todavía no hay categorías para mostrar.',
+    brandEmpty: 'Todavía no hay marcas para mostrar.',
   },
   addProduct: {
     button: 'Añadir producto',

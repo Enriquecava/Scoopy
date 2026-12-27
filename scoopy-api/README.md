@@ -228,8 +228,17 @@ Defined in `config/routes.rb`:
 - `DELETE /products/:id`
 - `GET /products/:id/price_history`
 - `GET /products/:id/incidents`
+- `GET /dashboard/recent_price_drops`
 - `POST /product_identifications`
 - `GET /product_identifications/:id`
+
+## Dashboard Endpoint
+
+### GET /dashboard/recent_price_drops
+
+Returns up to three most recent product price decreases. A decrease is detected by comparing consecutive observations for the same provider listing, presentation, and currency. Only the most recent decrease for each product is included. This endpoint requires authentication.
+
+Each result includes product, brand, category, provider, previous and current price, currency, change time, and percentage decrease.
 
 ## Product Endpoints
 
