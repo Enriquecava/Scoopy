@@ -1,26 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { LucideIcon } from 'lucide-react'
 import {
-  Apple,
   ArrowLeft,
   ArrowRight,
-  Baby,
   ChevronLeft,
   ChevronRight,
   Droplets,
-  Heart,
-  Home,
   LoaderCircle,
   PackageOpen,
   Search,
   Sparkles,
 } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../../shared/api/client'
 import { useAuth } from '../../../app/providers/AuthProvider'
 import { useTranslation } from '../../../shared/i18n'
 import { AddProductButton } from '../components/AddProductButton'
 import { ProductIdentifierLookup } from '../components/ProductIdentifierLookup'
+import { categoryIcon } from '../utils/categoryIcon'
 
 const PAGE_SIZE = 12
 const SEARCH_DEBOUNCE_MS = 350
@@ -55,23 +51,17 @@ type ProductsResponse = {
   pagination: Pagination
 }
 
-function categoryIcon(name: string): LucideIcon {
-  const normalizedName = name.toLocaleLowerCase()
-
-  if (/beb[eé]|niñ|infant|baby/.test(normalizedName)) return Baby
-  if (/hogar|limpie|casa|home/.test(normalizedName)) return Home
-  if (/aliment|food|despensa|fruta|bebida/.test(normalizedName)) return Apple
-  if (/salud|farm|bienestar|health/.test(normalizedName)) return Heart
-  if (/piel|higiene|cabello|personal|belleza|derm/.test(normalizedName)) return Droplets
-  if (/natural|plant|jard[ií]n|eco/.test(normalizedName)) return Sparkles
-
-  return PackageOpen
-}
+type CatalogView = 'default' | 'all' | 'brands' | 'categories'
 
 export function ProductsPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { isAuthenticated } = useAuth()
   const { t } = useTranslation()
+  const [catalogView, setCatalogView] = useState<CatalogView>(() => {
+    const view = searchParams.get('view')
+    return view === 'all' || view === 'brands' || view === 'categories' ? view : 'default'
+  })
   const [categories, setCategories] = useState<Category[]>([])
   const [brands, setBrands] = useState<Brand[]>([])
   const [catalogLoading, setCatalogLoading] = useState(true)
@@ -81,11 +71,14 @@ export function ProductsPage() {
   const [pagination, setPagination] = useState<Pagination | null>(null)
   const [resultsLoading, setResultsLoading] = useState(false)
   const [resultsError, setResultsError] = useState<string | null>(null)
-  const [searchTerm, setSearchTerm] = useState('')
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get('filter') ?? '')
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('')
-  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null)
+  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(() => {
+    const categoryId = Number(searchParams.get('category_id'))
+    return Number.isInteger(categoryId) && categoryId > 0 ? categoryId : null
+  })
   const [selectedBrandId, setSelectedBrandId] = useState<number | null>(null)
-  const [showAllProducts, setShowAllProducts] = useState(false)
+  const [showAllProducts, setShowAllProducts] = useState(() => searchParams.get('view') === 'all')
   const [page, setPage] = useState(1)
 
   const selectedCategory = useMemo(
@@ -99,6 +92,7 @@ export function ProductsPage() {
   const showResults = Boolean(
     showAllProducts || selectedCategoryId || selectedBrandId || debouncedSearchTerm,
   )
+  const isCatalogPickerView = catalogView === 'brands' || catalogView === 'categories'
   const isTyping = searchTerm.trim() !== debouncedSearchTerm
 
   useEffect(() => {
@@ -185,6 +179,8 @@ export function ProductsPage() {
   }, [debouncedSearchTerm, isAuthenticated, page, selectedBrandId, selectedCategoryId, showResults])
 
   const openAllProducts = () => {
+    setCatalogView('all')
+    navigate('/products?view=all', { replace: true })
     setSelectedCategoryId(null)
     setSelectedBrandId(null)
     setSearchTerm('')
@@ -194,6 +190,8 @@ export function ProductsPage() {
   }
 
   const clearFilters = () => {
+    setCatalogView('default')
+    navigate('/products', { replace: true })
     setSelectedCategoryId(null)
     setSelectedBrandId(null)
     setSearchTerm('')
@@ -224,55 +222,63 @@ export function ProductsPage() {
 
   return (
     <div className="space-y-8">
-      <section className="scoopy-mosaic-hero">
-        <div className="relative z-10 max-w-3xl">
-          <p className="scoopy-eyebrow">{t('products.mosaic.eyebrow')}</p>
-          <h1 className="scoopy-page-title mt-3">{t('products.mosaic.heading')}</h1>
-          <p className="mt-3 max-w-xl text-sm text-slate-300 sm:text-base">
-            {t('products.mosaic.description')}
-          </p>
-          <label htmlFor="products-search" className="sr-only">
-            {t('products.search.label')}
-          </label>
-          <div className="scoopy-hero-search mt-6">
-            {isTyping && searchTerm.trim() ? (
-              <LoaderCircle className="h-5 w-5 animate-spin text-cyan-300" />
-            ) : (
-              <Search className="h-5 w-5 text-cyan-300" />
-            )}
-            <input
-              id="products-search"
-              type="search"
-              value={searchTerm}
-              onChange={(event) => {
-                setSearchTerm(event.target.value)
-                setShowAllProducts(false)
-              }}
-              placeholder={t('products.search.placeholder')}
-              className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-400"
-            />
-            {searchTerm ? (
-              <button
-                type="button"
-                onClick={() => setSearchTerm('')}
-                className="text-xs font-semibold text-cyan-200 hover:text-white"
-              >
-                {t('products.search.clearFilters')}
-              </button>
-            ) : null}
-          </div>
-        </div>
-        <div className="scoopy-hero-art hidden lg:block" aria-hidden="true">
-          <div className="scoopy-hero-orbit scoopy-hero-orbit-one"><PackageOpen /></div>
-          <div className="scoopy-hero-orbit scoopy-hero-orbit-two"><Sparkles /></div>
-          <div className="scoopy-hero-orbit scoopy-hero-orbit-three"><Droplets /></div>
-        </div>
-        <div className="scoopy-add-product-position absolute right-6 top-6 z-10">
-          <AddProductButton onProductCreated={handleProductCreated} />
-        </div>
-      </section>
+      {isCatalogPickerView ? (
+        <h1 className="scoopy-page-title">
+          {catalogView === 'brands' ? t('products.mosaic.brandsTitle') : t('products.mosaic.categoriesTitle')}
+        </h1>
+      ) : (
+        <>
+          <section className="scoopy-mosaic-hero">
+            <div className="relative z-10 max-w-3xl">
+              <p className="scoopy-eyebrow">{t('products.mosaic.eyebrow')}</p>
+              <h1 className="scoopy-page-title mt-3">{t('products.mosaic.heading')}</h1>
+              <p className="mt-3 max-w-xl text-sm text-slate-300 sm:text-base">
+                {t('products.mosaic.description')}
+              </p>
+              <label htmlFor="products-search" className="sr-only">
+                {t('products.search.label')}
+              </label>
+              <div className="scoopy-hero-search mt-6">
+                {isTyping && searchTerm.trim() ? (
+                  <LoaderCircle className="h-5 w-5 animate-spin text-cyan-300" />
+                ) : (
+                  <Search className="h-5 w-5 text-cyan-300" />
+                )}
+                <input
+                  id="products-search"
+                  type="search"
+                  value={searchTerm}
+                  onChange={(event) => {
+                    setSearchTerm(event.target.value)
+                    setShowAllProducts(false)
+                  }}
+                  placeholder={t('products.search.placeholder')}
+                  className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-400"
+                />
+                {searchTerm ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm('')}
+                    className="text-xs font-semibold text-cyan-200 hover:text-white"
+                  >
+                    {t('products.search.clearFilters')}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <div className="scoopy-hero-art hidden lg:block" aria-hidden="true">
+              <div className="scoopy-hero-orbit scoopy-hero-orbit-one"><PackageOpen /></div>
+              <div className="scoopy-hero-orbit scoopy-hero-orbit-two"><Sparkles /></div>
+              <div className="scoopy-hero-orbit scoopy-hero-orbit-three"><Droplets /></div>
+            </div>
+            <div className="scoopy-add-product-position absolute right-6 top-6 z-10">
+              <AddProductButton onProductCreated={handleProductCreated} />
+            </div>
+          </section>
 
-      <ProductIdentifierLookup />
+          <ProductIdentifierLookup />
+        </>
+      )}
 
       {catalogError ? (
         <div role="alert" className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">
@@ -282,23 +288,29 @@ export function ProductsPage() {
 
       {!showResults ? (
         <>
-          <section aria-labelledby="categories-heading">
-            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <h2 id="categories-heading" className="text-xl font-semibold tracking-tight">
-                  {t('products.mosaic.categoriesTitle')}
-                </h2>
-                <p className="mt-1 text-sm text-slate-400">{t('products.mosaic.categoriesDescription')}</p>
+          {catalogView !== 'brands' ? (
+            <section
+              aria-labelledby={catalogView === 'categories' ? undefined : 'categories-heading'}
+              aria-label={catalogView === 'categories' ? t('products.mosaic.categoriesTitle') : undefined}
+            >
+            {catalogView !== 'categories' ? (
+              <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 id="categories-heading" className="text-xl font-semibold tracking-tight">
+                    {t('products.mosaic.categoriesTitle')}
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-400">{t('products.mosaic.categoriesDescription')}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={openAllProducts}
+                  className="scoopy-secondary-button inline-flex items-center gap-2 px-3 py-2 text-sm"
+                >
+                  {t('products.mosaic.allProducts')}
+                  <ArrowRight className="h-4 w-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={openAllProducts}
-                className="scoopy-secondary-button inline-flex items-center gap-2 px-3 py-2 text-sm"
-              >
-                {t('products.mosaic.allProducts')}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
+            ) : null}
 
             {catalogLoading ? (
               <div className="scoopy-panel flex items-center justify-center gap-3 p-10 text-sm text-slate-300">
@@ -344,18 +356,26 @@ export function ProductsPage() {
                 {t('products.mosaic.categoryEmpty')}
               </div>
             )}
-          </section>
+            </section>
+          ) : null}
 
-          {brands.length > 0 ? (
-            <section aria-labelledby="brands-heading" className="scoopy-brand-section">
-              <div className="mb-4">
-                <h2 id="brands-heading" className="text-xl font-semibold tracking-tight">
-                  {t('products.mosaic.brandsTitle')}
-                </h2>
-                <p className="mt-1 text-sm text-slate-400">{t('products.mosaic.brandsDescription')}</p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {brands.slice(0, 8).map((brand) => (
+          {catalogView !== 'categories' && (brands.length > 0 || catalogView === 'brands') ? (
+            <section
+              aria-labelledby={catalogView === 'brands' ? undefined : 'brands-heading'}
+              aria-label={catalogView === 'brands' ? t('products.mosaic.brandsTitle') : undefined}
+              className="scoopy-brand-section"
+            >
+              {catalogView !== 'brands' ? (
+                <div className="mb-4">
+                  <h2 id="brands-heading" className="text-xl font-semibold tracking-tight">
+                    {t('products.mosaic.brandsTitle')}
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-400">{t('products.mosaic.brandsDescription')}</p>
+                </div>
+              ) : null}
+              {brands.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                {(catalogView === 'brands' ? brands : brands.slice(0, 8)).map((brand) => (
                   <button
                     key={brand.id}
                     type="button"
@@ -371,13 +391,18 @@ export function ProductsPage() {
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 ))}
-                {brands.length > 8 ? (
+                {catalogView === 'default' && brands.length > 8 ? (
                   <button type="button" onClick={openAllProducts} className="scoopy-brand-chip scoopy-brand-chip-muted">
                     {t('products.search.allBrands')}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 ) : null}
-              </div>
+                </div>
+              ) : (
+                <div className="scoopy-panel p-8 text-center text-sm text-slate-400">
+                  {t('products.mosaic.brandEmpty')}
+                </div>
+              )}
             </section>
           ) : null}
         </>

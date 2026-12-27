@@ -4,6 +4,7 @@ import { LoaderCircle } from 'lucide-react'
 import { LoginPage } from '../features/auth/pages/LoginPage'
 import { ProductDetailPage } from '../features/products/pages/ProductDetailPage'
 import { ProductsPage } from '../features/products/pages/ProductsPage'
+import { HomePage } from '../features/home/pages/HomePage'
 import { AdminPage } from '../features/admin/pages/AdminPage'
 import { useTranslation } from '../shared/i18n'
 import { MainLayout } from './layouts/MainLayout'
@@ -40,7 +41,7 @@ export function AppRouter() {
         element={
           <ProtectedRoute>
             <MainLayout>
-              <ProductsPage />
+              <HomePage />
             </MainLayout>
           </ProtectedRoute>
         }
