@@ -5,6 +5,7 @@ import {
   areProviderRowsValid,
   deferVerificationRequest,
   getConfirmedProviderProducts,
+  getConfirmedDetectedBrands,
   findCatalogBrand,
   getProductBrandName,
   mapVerificationResults,
@@ -57,6 +58,17 @@ describe('product verification wizard rules', () => {
     ]
 
     expect(getConfirmedProviderProducts(items)).toEqual([{ provider_id: 1, ssn: 'A-123' }])
+  })
+
+  it('only offers brands detected on confirmed successful rows', () => {
+    const items: ScreenshotItem[] = [
+      { rowId: 'row-a', providerId: 1, providerName: 'Amazon', ssn: 'A-123', screenshotUrl: '/a.png', error: null, brandName: 'Dodot', confirmed: false },
+      { rowId: 'row-b', providerId: 2, providerName: 'Carrefour', ssn: 'B-456', screenshotUrl: '/b.png', error: null, brandName: 'DODOT', confirmed: true },
+      { rowId: 'row-c', providerId: 3, providerName: 'Primor', ssn: 'C-789', screenshotUrl: '/c.png', error: null, confirmed: true },
+      { rowId: 'row-d', providerId: 4, providerName: 'Druni', ssn: 'D-012', screenshotUrl: null, error: 'verification_failed', brandName: 'Druni brand', confirmed: true },
+    ]
+
+    expect(getConfirmedDetectedBrands(items)).toEqual(['DODOT'])
   })
 
   it('cancels the StrictMode effect replay before it can submit twice', () => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiClient } from '../../../shared/api/client'
 import type { Provider, ProviderRow } from './useAddProductProvidersStep'
-import { deferVerificationRequest, findCatalogBrand, getProductBrandName, mapVerificationResults, type CatalogBrand, type VerificationResultEntry } from '../utils/productVerification'
+import { deferVerificationRequest, findCatalogBrand, getConfirmedDetectedBrands, getProductBrandName, mapVerificationResults, normalizeBrandName, type CatalogBrand, type VerificationResultEntry } from '../utils/productVerification'
 
 export type ScreenshotItem = {
   rowId: string
@@ -113,8 +113,7 @@ export function useProductScreenshotsStep({
       const data: VerificationResultEntry[] = Array.isArray(payload.data) ? payload.data : []
       const verifiedItems = mapVerificationResults(data, rows, providers)
       setItems(verifiedItems)
-      const detectedBrands = [...new Set(verifiedItems.filter((item) => !item.error).map((item) => item.brandName).filter((brand): brand is string => Boolean(brand)))]
-      setSelectedBrandName(detectedBrands.length === 1 ? detectedBrands[0] : '')
+      setSelectedBrandName('')
       setAddNewBrand(false)
     } catch (err: unknown) {
       if (signal.aborted) {
@@ -128,8 +127,7 @@ export function useProductScreenshotsStep({
         // API returned specific errors for items, show them
         const verifiedItems = mapVerificationResults(errorResponse.data as VerificationResultEntry[], rows, providers)
         setItems(verifiedItems)
-        const detectedBrands = [...new Set(verifiedItems.filter((item) => !item.error).map((item) => item.brandName).filter((brand): brand is string => Boolean(brand)))]
-        setSelectedBrandName(detectedBrands.length === 1 ? detectedBrands[0] : '')
+        setSelectedBrandName('')
         setAddNewBrand(false)
       } else {
         // Generic error
@@ -183,8 +181,18 @@ export function useProductScreenshotsStep({
   const toggleAddNewBrand = useCallback((checked: boolean) => setAddNewBrand(checked), [])
 
   const toggleConfirm = useCallback((rowId: string) => {
-    setItems((current) => current.map((item) => (item.rowId === rowId ? { ...item, confirmed: !item.confirmed } : item)))
-  }, [])
+    const nextItems = items.map((item) => (item.rowId === rowId ? { ...item, confirmed: !item.confirmed } : item))
+    const availableBrands = getConfirmedDetectedBrands(nextItems)
+    const nextSelectedBrand = availableBrands.length === 1
+      ? availableBrands[0]
+      : availableBrands.find((brand) => normalizeBrandName(brand) === normalizeBrandName(selectedBrandName)) ?? ''
+
+    setItems(nextItems)
+    if (normalizeBrandName(nextSelectedBrand) !== normalizeBrandName(selectedBrandName)) {
+      setAddNewBrand(false)
+    }
+    setSelectedBrandName(nextSelectedBrand)
+  }, [items, selectedBrandName])
 
   const requestRemove = useCallback(
     (rowId: string) => {
@@ -194,11 +202,14 @@ export function useProductScreenshotsStep({
       }
       const remaining = items.filter((item) => item.rowId !== rowId)
       setItems(remaining)
-      const remainingBrands = [...new Set(remaining.filter((item) => !item.error).map((item) => item.brandName).filter((brand): brand is string => Boolean(brand)))]
-      if (!remainingBrands.includes(selectedBrandName)) {
-        setSelectedBrandName(remainingBrands.length === 1 ? remainingBrands[0] : '')
+      const remainingBrands = getConfirmedDetectedBrands(remaining)
+      const nextSelectedBrand = remainingBrands.length === 1
+        ? remainingBrands[0]
+        : remainingBrands.find((brand) => normalizeBrandName(brand) === normalizeBrandName(selectedBrandName)) ?? ''
+      if (normalizeBrandName(nextSelectedBrand) !== normalizeBrandName(selectedBrandName)) {
         setAddNewBrand(false)
       }
+      setSelectedBrandName(nextSelectedBrand)
     },
     [items, selectedBrandName],
   )
@@ -236,7 +247,7 @@ export function useProductScreenshotsStep({
     productBrandName: getProductBrandName(selectedBrandName, brandCatalog, addNewBrand),
     addNewBrand,
     toggleAddNewBrand,
-    detectedBrands: [...new Set(items.filter((item) => !item.error).map((item) => item.brandName).filter((brand): brand is string => Boolean(brand)))],
+    detectedBrands: getConfirmedDetectedBrands(items),
     updateSelectedBrandName,
     toggleConfirm,
     requestRemove,

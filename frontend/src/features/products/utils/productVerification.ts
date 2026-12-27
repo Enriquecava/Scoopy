@@ -15,6 +15,20 @@ export function findCatalogBrand(name: string, brands: CatalogBrand[]) {
   return brands.find((brand) => normalizeBrandName(brand.name) === normalizedName)
 }
 
+export function getConfirmedDetectedBrands(items: ScreenshotItem[]) {
+  const brands = new Map<string, string>()
+
+  items.forEach((item) => {
+    if (!item.confirmed || item.error || !item.brandName?.trim()) return
+
+    const name = item.brandName.trim()
+    const key = normalizeBrandName(name)
+    if (key && !brands.has(key)) brands.set(key, name)
+  })
+
+  return [...brands.values()]
+}
+
 const PRODUCT_TITLE_IGNORED_WORDS = new Set([
   'a', 'al', 'con', 'de', 'del', 'el', 'en', 'la', 'las', 'los', 'para', 'por', 'sin', 'un', 'una', 'unos', 'unas', 'y',
   'and', 'for', 'in', 'of', 'the', 'to', 'with',
