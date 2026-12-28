@@ -1,7 +1,8 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { AlertCircle, ArrowRight, Check, Copy, Info, Link2, LoaderCircle, Plus, Trash2 } from 'lucide-react'
+import { AlertCircle, ArrowRight, Check, CheckCircle2, Copy, Info, Link2, LoaderCircle, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from '../../../shared/i18n'
 import { useProductIdentifierLookup } from '../hooks/useProductIdentifierLookup'
+import { hasSuccessfulIdentifier } from '../utils/identifierLookupPresentation'
 
 export function ProductIdentifierLookup() {
   const { t } = useTranslation()
@@ -10,20 +11,20 @@ export function ProductIdentifierLookup() {
 
   return (
     <>
-      <section className="scoopy-panel border border-cyan-300/15 p-5 sm:p-6" aria-labelledby="product-identifier-title">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="scoopy-eyebrow">{t('products.identifier.eyebrow')}</p>
-            <h2 id="product-identifier-title" className="mt-1 text-lg font-semibold tracking-tight sm:text-xl">
-              {t('products.identifier.title')}
+      <section className="scoopy-panel scoopy-identifier-workspace p-4 sm:p-6" aria-labelledby="product-identifier-title">
+        <div className="scoopy-identifier-intro">
+          <div className="scoopy-identifier-illustration" aria-hidden="true">
+            <span className="scoopy-identifier-illustration-page"><Link2 className="h-9 w-9" /></span>
+            <CheckCircle2 className="scoopy-identifier-illustration-check" />
+          </div>
+          <div className="min-w-0">
+            <h2 id="product-identifier-title" className="text-lg font-semibold tracking-tight sm:text-xl">
+              {t('products.identifier.formTitle')}
             </h2>
             <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-400">
               {t('products.identifier.description', { max: lookup.maxBatchItems })}
             </p>
           </div>
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-cyan-300/15 bg-cyan-300/[0.07] text-cyan-200">
-            <Link2 className="h-5 w-5" aria-hidden="true" />
-          </span>
         </div>
 
         {lookup.providersError ? (
@@ -40,12 +41,11 @@ export function ProductIdentifierLookup() {
           </div>
         ) : (
           <form onSubmit={(event) => void lookup.submit(event)} className="mt-5">
-            <div className="space-y-3">
+            <div className="space-y-2">
               {lookup.entries.map((entry, index) => {
-                const result = lookup.results.find((item) => item.key === entry.key)
                 return (
-                  <div key={entry.key} className="rounded-xl border border-white/10 bg-white/[0.02] p-3 sm:p-4">
-                    <div className="grid gap-3 sm:grid-cols-[minmax(170px,0.7fr)_minmax(280px,1.8fr)_auto] sm:items-end">
+                  <div key={entry.key} className="scoopy-identifier-entry">
+                    <div className="grid gap-3 lg:grid-cols-[minmax(170px,0.7fr)_minmax(280px,1.8fr)_auto] lg:items-end">
                       <div>
                         <label htmlFor={`identifier-provider-${entry.key}`} className="mb-1.5 block text-xs font-medium text-slate-300">
                           {t('products.identifier.providerLabel')}
@@ -79,7 +79,7 @@ export function ProductIdentifierLookup() {
                           autoComplete="url"
                           required
                           disabled={isLoading}
-                          className="scoopy-field h-11 w-full px-3 text-sm placeholder:text-slate-500 disabled:opacity-60"
+                          className="scoopy-field h-11 w-full px-3 font-mono text-xs placeholder:font-sans placeholder:text-slate-500 disabled:opacity-60 sm:text-sm"
                         />
                       </div>
 
@@ -97,90 +97,39 @@ export function ProductIdentifierLookup() {
                       ) : null}
                     </div>
 
-                    {result ? (
-                      <div className="mt-4 border-t border-white/10 pt-4">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
-                          {t('products.identifier.resultLabel', {
-                            provider: lookup.providers.find((provider) => provider.id === result.providerId)?.name ?? '',
-                          })}
-                        </p>
-                        {result.error ? (
-                          <p role="alert" className="mt-2 text-sm text-rose-300">
-                            {t(result.error, { providerUrl: result.providerUrl ?? '' })}
-                          </p>
-                        ) : (
-                          <div className="mt-2 divide-y divide-white/10">
-                            {result.identifiers.map((variant, variantIndex) => {
-                              const copied = lookup.copyState?.key === result.key &&
-                                lookup.copyState.sku === variant.sku &&
-                                lookup.copyState.status === 'copied'
-                              const copyFailed = lookup.copyState?.key === result.key &&
-                                lookup.copyState.sku === variant.sku &&
-                                lookup.copyState.status === 'failed'
-
-                              return (
-                                <div key={`${variant.sku}-${variantIndex}`} className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
-                                  <div className="min-w-0">
-                                    <p className="text-xs text-slate-400">{t('products.identifier.variantLabel')}</p>
-                                    <p className="mt-0.5 text-sm font-medium text-slate-100">
-                                      {variant.variante ?? t('products.identifier.singleVariant')}
-                                    </p>
-                                    <p className="mt-2 text-xs text-slate-400">{t('products.identifier.skuLabel')}</p>
-                                    <p className="mt-0.5 break-all font-mono text-base font-bold tracking-wide text-cyan-50" aria-live="polite">
-                                      {variant.sku}
-                                    </p>
-                                    {copyFailed ? (
-                                      <p role="alert" className="mt-1 text-xs text-rose-300">{t('products.identifier.copyError')}</p>
-                                    ) : null}
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => void lookup.copyIdentifier(result.key, variant.sku)}
-                                    className="scoopy-secondary-button min-w-28 shrink-0 px-3 py-2 text-sm"
-                                  >
-                                    {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                                    {copied ? t('products.identifier.copied') : t('products.identifier.copy')}
-                                  </button>
-                                </div>
-                              )
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    ) : null}
                   </div>
                 )
               })}
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={lookup.addEntry}
-                disabled={isLoading || lookup.entries.length >= lookup.maxBatchItems}
-                className="scoopy-secondary-button px-3 py-2 text-sm disabled:opacity-50"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                {t('products.identifier.addEntry')}
-              </button>
+            <div className="scoopy-identifier-add-row mt-2">
+              {lookup.entries.length < lookup.maxBatchItems ? (
+                <button
+                  type="button"
+                  onClick={lookup.addEntry}
+                  disabled={isLoading}
+                  className="scoopy-identifier-add-link disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span className="scoopy-identifier-add-icon"><Plus className="h-4 w-4" aria-hidden="true" /></span>
+                  {t('products.identifier.addEntry')}
+                </button>
+              ) : <span />}
               <span className="text-xs text-slate-500">
-                {t('products.identifier.batchLimit', {
-                  current: lookup.entries.length,
-                  max: lookup.maxBatchItems,
-                })}
+                {t('products.identifier.batchLimit', { current: lookup.entries.length, max: lookup.maxBatchItems })}
               </span>
             </div>
 
-            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="flex items-start gap-2 text-xs text-slate-500">
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300/80" aria-hidden="true" />
-                {t('products.identifier.urlHint')}
+            <div className="mt-4 flex flex-col gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="flex items-start gap-2 text-xs text-slate-400">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300" aria-hidden="true" />
+                {t('products.identifier.urlHint', { max: lookup.maxBatchItems })}
               </p>
               <button
                 type="submit"
                 disabled={isLoading || !lookup.entriesValid || lookup.providers.length === 0}
-                className="scoopy-primary-button h-11 px-4 text-sm"
+                className="scoopy-primary-button min-h-11 px-5 text-sm disabled:opacity-50"
               >
+                <Link2 className="h-4 w-4" aria-hidden="true" />
                 {t('products.identifier.searchButton')}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -192,22 +141,83 @@ export function ProductIdentifierLookup() {
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   {t(lookup.error, { max: lookup.maxBatchItems })}
                 </span>
-                <button type="submit" className="font-medium underline">
-                  {t('products.identifier.retry')}
-                </button>
-              </div>
-            ) : null}
-
-            {lookup.results.length > 0 ? (
-              <div className="mt-4 flex justify-end border-t border-white/10 pt-4">
-                <button type="button" onClick={lookup.searchAnother} className="scoopy-secondary-button shrink-0 px-3 py-2 text-sm text-cyan-100">
-                  {t('products.identifier.searchAnother')}
-                </button>
+                <button type="submit" className="font-medium underline">{t('products.identifier.retry')}</button>
               </div>
             ) : null}
           </form>
         )}
       </section>
+
+      {lookup.results.length > 0 ? (
+        <section aria-labelledby="identifier-results-title" className="scoopy-panel p-4 sm:p-5">
+          <h2 id="identifier-results-title" className="border-b border-white/10 pb-3 text-xl font-semibold tracking-tight">
+            {t('products.identifier.resultHeading')}
+          </h2>
+          <div className="mt-3 space-y-3">
+            {lookup.results.map((result) => {
+              const providerName = lookup.providers.find((provider) => provider.id === result.providerId)?.name ?? ''
+              return (
+                <article key={result.key} className="scoopy-identifier-result">
+                  <div className="scoopy-identifier-result-icon" aria-hidden="true">
+                    <Link2 className="h-6 w-6" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <p className="font-semibold text-slate-100">{providerName}</p>
+                      <span className="text-xs text-slate-500">{t('products.identifier.providerResultLabel')}</span>
+                    </div>
+                    <p className="mt-1 truncate text-xs text-slate-400" title={result.url}>{result.url}</p>
+                    {result.error ? (
+                      <p role="alert" className="mt-3 text-sm text-rose-300">
+                        {t(result.error, { providerUrl: result.providerUrl ?? '' })}
+                      </p>
+                    ) : (
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        {result.identifiers.map((variant, variantIndex) => {
+                          const copied = lookup.copyState?.key === result.key &&
+                            lookup.copyState.sku === variant.sku && lookup.copyState.status === 'copied'
+                          const copyFailed = lookup.copyState?.key === result.key &&
+                            lookup.copyState.sku === variant.sku && lookup.copyState.status === 'failed'
+
+                          return (
+                            <div key={`${variant.sku}-${variantIndex}`} className="scoopy-identifier-value">
+                              <div className="min-w-0">
+                                <p className="text-xs text-slate-400">{t('products.identifier.identifierLabel')}</p>
+                                <p className="mt-1 break-all font-mono text-base font-bold tracking-wide text-cyan-50" aria-live="polite">
+                                  {variant.sku}
+                                </p>
+                                <p className="mt-1 text-xs text-slate-400">
+                                  {t('products.identifier.variantLabel')}: {variant.variante ?? t('products.identifier.singleVariant')}
+                                </p>
+                                {copyFailed ? <p role="alert" className="mt-1 text-xs text-rose-300">{t('products.identifier.copyError')}</p> : null}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => void lookup.copyIdentifier(result.key, variant.sku)}
+                                aria-label={`${copied ? t('products.identifier.copied') : t('products.identifier.copy')} ${variant.sku}`}
+                                className="scoopy-secondary-button grid h-10 w-10 shrink-0 place-items-center p-0"
+                              >
+                                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                              </button>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+          {hasSuccessfulIdentifier(lookup.results) ? (
+            <div className="mt-4 flex justify-end border-t border-white/10 pt-4">
+              <button type="button" onClick={lookup.searchAnother} className="scoopy-secondary-button px-4 py-2 text-sm">
+                {t('products.identifier.searchAnother')}
+              </button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       <Dialog.Root open={isLoading}>
         <Dialog.Portal>

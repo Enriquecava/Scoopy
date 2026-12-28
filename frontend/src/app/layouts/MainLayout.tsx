@@ -1,5 +1,5 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { BarChart3, Bell, House, LogOut, Search, Settings, Shield, Tag } from 'lucide-react'
+import { BarChart3, Bell, House, Link2, LogOut, Settings, Shield, Tag } from 'lucide-react'
 import { useAuth } from '../providers/AuthProvider'
 import { useTranslation } from '../../shared/i18n'
 import type { ReactNode } from 'react'
@@ -20,10 +20,10 @@ function SidebarNavigation({ role }: { role: 'user' | 'admin' | null }) {
         <House aria-hidden="true" className="h-5 w-5 shrink-0" />
         <span>{t('common.home')}</span>
       </NavLink>
-      <button type="button" disabled aria-disabled="true" className="scoopy-sidebar-link is-disabled">
-        <Search aria-hidden="true" className="h-5 w-5 shrink-0" />
-        <span>{t('common.search')}</span>
-      </button>
+      <NavLink to="/search" className={linkClassName}>
+        <Link2 aria-hidden="true" className="h-5 w-5 shrink-0" />
+        <span>{t('common.identifier')}</span>
+      </NavLink>
       <NavLink to="/products" className={linkClassName}>
         <Tag aria-hidden="true" className="h-5 w-5 shrink-0" />
         <span>{t('products.sectionTitle')}</span>

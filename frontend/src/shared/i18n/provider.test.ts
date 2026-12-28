@@ -25,8 +25,8 @@ describe('LanguageProvider interpolation', () => {
       createElement(LanguageProvider, null, createElement(TranslationProbe)),
     )
 
-    expect(markup).toContain('Añade hasta 7 enlaces de productos.')
-    expect(markup).toContain('5 de 7 enlaces')
+    expect(markup).toContain('Añade la URL de la ficha del producto de Amazon, Carrefour, El Corte Inglés u otro proveedor.')
+    expect(markup).toContain('5 de 7 enlaces añadidos')
     expect(markup).toContain('Identificadores de Druni')
     expect(markup).toContain('5 productos cargados')
     expect(markup).not.toContain('{max}')

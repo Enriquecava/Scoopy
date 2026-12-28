@@ -6,6 +6,7 @@ import { ProductDetailPage } from '../features/products/pages/ProductDetailPage'
 import { ProductsPage } from '../features/products/pages/ProductsPage'
 import { HomePage } from '../features/home/pages/HomePage'
 import { AdminPage } from '../features/admin/pages/AdminPage'
+import { SearchPage } from '../features/search/pages/SearchPage'
 import { useTranslation } from '../shared/i18n'
 import { MainLayout } from './layouts/MainLayout'
 import { useAuth } from './providers/AuthProvider'
@@ -42,6 +43,16 @@ export function AppRouter() {
           <ProtectedRoute>
             <MainLayout>
               <HomePage />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/search"
+        element={
+          <ProtectedRoute>
+            <MainLayout>
+              <SearchPage />
             </MainLayout>
           </ProtectedRoute>
         }
