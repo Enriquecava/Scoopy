@@ -1,6 +1,16 @@
 class ProductPayload
-  def self.list(product)
-    { id: product.id, name: product.name, brand: catalog(product.brand), category: catalog(product.category) }
+  def self.list(product, latest_offer: nil)
+    payload = { id: product.id, name: product.name, brand: catalog(product.brand), category: catalog(product.category) }
+    if latest_offer
+      payload[:latest_offer] = {
+        provider_name: latest_offer.provider.name,
+        ssn: latest_offer.providers_product&.ssn,
+        price: latest_offer.price.to_f,
+        currency: latest_offer.currency,
+        created_at: latest_offer.created_at.iso8601
+      }
+    end
+    payload
   end
 
   def self.detail(product)

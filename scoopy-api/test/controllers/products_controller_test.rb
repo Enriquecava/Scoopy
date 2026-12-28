@@ -45,6 +45,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     assert_not_nil product_payload
     assert_equal product.name, product_payload.fetch("name")
     assert_equal Product.count, body.dig("pagination", "total_count")
+    assert_equal 10, body.dig("pagination", "per_page")
   end
 
   test "should filter products by partial name match" do
@@ -67,6 +68,69 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     product_names = response.parsed_body.fetch("products").map { |product_payload| product_payload["name"] }
     assert_includes product_names, matching_product.name
+  end
+
+  test "should search products by provider reference and rank exact names first" do
+    prefix_match = Product.create!(name: "Dodot pañales sensitive")
+    exact_match = Product.create!(name: "Dodot")
+    reference_match = Product.create!(name: "Different product")
+    listing = reference_match.providers_products.create!(provider: providers(:one), ssn: "REF-SEARCH-123")
+
+    get products_url, params: { filter: "dodot", sort: "relevance", per_page: 10 }, headers: @auth_headers
+
+    assert_response :success
+    names = response.parsed_body.fetch("products").map { |item| item.fetch("name") }
+    assert_equal [ exact_match.name, prefix_match.name ], names.first(2)
+
+    get products_url, params: { filter: listing.ssn, per_page: 10 }, headers: @auth_headers
+
+    assert_response :success
+    assert_equal [ reference_match.id ], response.parsed_body.fetch("products").map { |item| item.fetch("id") }
+
+    get products_url, params: { filter: reference_match.id.to_s, per_page: 10 }, headers: @auth_headers
+
+    assert_response :success
+    assert_equal [ reference_match.id ], response.parsed_body.fetch("products").map { |item| item.fetch("id") }
+  end
+
+  test "should filter by multiple brands and categories" do
+    first_brand = Brand.create!(name: "First multi brand")
+    second_brand = Brand.create!(name: "Second multi brand")
+    ignored_brand = Brand.create!(name: "Ignored multi brand")
+    first_category = Category.create!(name: "First multi category")
+    second_category = Category.create!(name: "Second multi category")
+    expected = Product.create!(name: "Multiple filter result", brand: second_brand, category: first_category)
+    Product.create!(name: "Wrong category result", brand: first_brand, category: second_category)
+    Product.create!(name: "Wrong brand result", brand: ignored_brand, category: first_category)
+
+    get products_url,
+      params: { brand_ids: "#{first_brand.id},#{second_brand.id}", category_ids: first_category.id.to_s, per_page: 10 },
+      headers: @auth_headers
+
+    assert_response :success
+    assert_equal [ expected.id ], response.parsed_body.fetch("products").map { |item| item.fetch("id") }
+  end
+
+  test "should return the latest offer on product list items" do
+    product = Product.create!(name: "Product with recent offer")
+    listing = product.providers_products.create!(provider: providers(:one), ssn: "LATEST-PRICE-123")
+    older_price = PriceHistory.create!(
+      product: product, provider: listing.provider, providers_product: listing,
+      product_presentation: listing.product_presentation, price: 14.99, currency: "EUR", created_at: 1.day.ago
+    )
+    latest_price = PriceHistory.create!(
+      product: product, provider: listing.provider, providers_product: listing,
+      product_presentation: listing.product_presentation, price: 10.99, currency: "EUR", created_at: 1.hour.ago
+    )
+
+    get products_url, params: { filter: product.name }, headers: @auth_headers
+
+    assert_response :success
+    offer = response.parsed_body.fetch("products").sole.fetch("latest_offer")
+    assert_equal latest_price.price.to_f, offer.fetch("price")
+    assert_equal listing.ssn, offer.fetch("ssn")
+    assert_equal listing.provider.name, offer.fetch("provider_name")
+    assert_not_equal older_price.price.to_f, offer.fetch("price")
   end
 
   test "should filter and paginate products by category and brand" do

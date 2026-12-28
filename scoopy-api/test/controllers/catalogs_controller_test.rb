@@ -52,6 +52,20 @@ class CatalogsControllerTest < ActionDispatch::IntegrationTest
     assert_kind_of Array, response.parsed_body
   end
 
+  test "catalog index can return the most used brands first" do
+    used_brand = Brand.create!(name: "Most popular brand")
+    Brand.create!(name: "Unused brand")
+    2.times { |index| Product.create!(name: "Popular brand product #{index}", brand: used_brand) }
+
+    get "/brands", params: { sort: "popular", page: 1, per_page: 1 }, headers: @auth_headers
+
+    assert_response :success
+    body = response.parsed_body
+    assert_equal used_brand.id, body.fetch("items").first.fetch("id")
+    assert_equal 2, body.fetch("items").first.fetch("product_count")
+    assert_equal Brand.count, body.dig("pagination", "total_count")
+  end
+
   test "catalog index rejects invalid pagination and unsupported parameters" do
     get "/brands", params: { page: 0 }, headers: @auth_headers
 
