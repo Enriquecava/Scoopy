@@ -17,4 +17,50 @@ class CatalogsControllerTest < ActionDispatch::IntegrationTest
     payload = response.parsed_body.find { |item| item.fetch("id") == category.id }
     assert_equal 1, payload.fetch("product_count")
   end
+
+  test "catalog index searches and paginates results on the server" do
+    Brand.create!(name: "Acme Alpha")
+    expected = Brand.create!(name: "Acme Beta")
+    Brand.create!(name: "Other Brand")
+
+    get "/brands", params: { filter: "acme", page: 2, per_page: 1 }, headers: @auth_headers
+
+    assert_response :success
+    body = response.parsed_body
+    assert_equal [ expected.id ], body.fetch("items").map { |item| item.fetch("id") }
+    assert_equal 2, body.dig("pagination", "total_count")
+    assert_equal 2, body.dig("pagination", "total_pages")
+    assert_equal 2, body.dig("pagination", "page")
+  end
+
+  test "paginated category results retain product counts" do
+    category = Category.create!(name: "Filtered category")
+    Product.create!(name: "Category product", category: category)
+
+    get "/categories", params: { filter: "filtered", per_page: 10 }, headers: @auth_headers
+
+    assert_response :success
+    assert_equal 1, response.parsed_body.fetch("items").first.fetch("product_count")
+  end
+
+  test "catalog index keeps the array response when no list parameters are sent" do
+    Brand.create!(name: "Legacy response brand")
+
+    get brands_url, headers: @auth_headers, as: :json
+
+    assert_response :success
+    assert_kind_of Array, response.parsed_body
+  end
+
+  test "catalog index rejects invalid pagination and unsupported parameters" do
+    get "/brands", params: { page: 0 }, headers: @auth_headers
+
+    assert_response :bad_request
+    assert_equal "invalid pagination or filter parameters", response.parsed_body.fetch("error")
+
+    get "/brands", params: { order: "desc" }, headers: @auth_headers
+
+    assert_response :bad_request
+    assert_equal "unsupported parameter", response.parsed_body.fetch("error")
+  end
 end
