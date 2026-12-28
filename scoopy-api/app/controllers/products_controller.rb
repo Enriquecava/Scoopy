@@ -17,7 +17,7 @@ class ProductsController < ApplicationController
 
   # GET /products
   def index
-    allowed_params = %w[filter category_id brand_id page per_page]
+    allowed_params = %w[filter category_id brand_id category_ids brand_ids page per_page sort]
     unsupported_params = request.query_parameters.keys - allowed_params
     if unsupported_params.any?
       render json: { error: "unsupported parameter" }, status: :bad_request
@@ -25,36 +25,67 @@ class ProductsController < ApplicationController
     end
 
     page = Integer(params[:page] || 1)
-    per_page = Integer(params[:per_page] || 24)
-    category_id = Integer(params[:category_id]) if params[:category_id].present?
-    brand_id = Integer(params[:brand_id]) if params[:brand_id].present?
+    per_page = Integer(params[:per_page] || 10)
+    category_ids = parse_catalog_ids(params[:category_ids])
+    brand_ids = parse_catalog_ids(params[:brand_ids])
+    category_ids << Integer(params[:category_id]) if params[:category_id].present?
+    brand_ids << Integer(params[:brand_id]) if params[:brand_id].present?
+    category_ids.uniq!
+    brand_ids.uniq!
+    sort = params[:sort].presence || "relevance"
 
     if page < 1 || per_page < 1 || per_page > 100 ||
-        (category_id && category_id < 1) || (brand_id && brand_id < 1)
+        category_ids.any? { |id| id < 1 } || brand_ids.any? { |id| id < 1 } ||
+        !%w[relevance name_asc].include?(sort)
       render json: { error: "invalid pagination or filter parameters" }, status: :bad_request
       return
     end
 
     products = Product.all
-    products = products.where(category_id: category_id) if category_id
-    products = products.where(brand_id: brand_id) if brand_id
+    products = products.where(category_id: category_ids) if category_ids.any?
+    products = products.where(brand_id: brand_ids) if brand_ids.any?
 
     filter = params[:filter].to_s.strip
     if filter.present?
       escaped_filter = ActiveRecord::Base.sanitize_sql_like(filter)
-      products = products.where("products.name ILIKE ?", "%#{escaped_filter}%")
+      search_pattern = "%#{escaped_filter}%"
+      products = products.where(
+        "products.name ILIKE :filter OR products.id::text ILIKE :filter OR EXISTS (" \
+        "SELECT 1 FROM providers_products " \
+        "WHERE providers_products.product_id = products.id AND providers_products.ssn ILIKE :filter)",
+        filter: search_pattern
+      )
     end
 
     total_count = products.count
     total_pages = (total_count + per_page - 1) / per_page
+    ordering = "LOWER(products.name) ASC, products.id ASC"
+    if sort == "relevance" && filter.present?
+      quoted_exact = ActiveRecord::Base.connection.quote(filter.downcase)
+      quoted_prefix = ActiveRecord::Base.connection.quote("#{ActiveRecord::Base.sanitize_sql_like(filter.downcase)}%")
+      ordering = "CASE WHEN LOWER(products.name) = #{quoted_exact} THEN 0 " \
+        "WHEN LOWER(products.name) LIKE #{quoted_prefix} THEN 1 ELSE 2 END ASC, #{ordering}"
+    end
+
     products = products
       .includes(:brand, :category)
-      .order(Arel.sql("LOWER(products.name) ASC, products.id ASC"))
+      .order(Arel.sql(ordering))
       .offset((page - 1) * per_page)
       .limit(per_page)
+      .to_a
+
+    latest_prices = if products.any?
+      PriceHistory.where(product_id: products.map(&:id))
+        .select("DISTINCT ON (price_histories.product_id) price_histories.*")
+        .order(Arel.sql("price_histories.product_id ASC, price_histories.created_at DESC, price_histories.id DESC"))
+        .includes(:provider, :providers_product)
+        .index_by(&:product_id)
+    else
+      {}
+    end
 
     render json: {
-      products: products.map { |product| ProductPayload.list(product) },
+      products: products.map { |product| ProductPayload.list(product, latest_offer: latest_prices[product.id]) },
       pagination: {
         page: page,
         per_page: per_page,
@@ -416,6 +447,10 @@ class ProductsController < ApplicationController
   end
 
   private
+
+  def parse_catalog_ids(value)
+    Array(value).flat_map { |item| item.to_s.split(",") }.reject(&:blank?).map { |id| Integer(id) }.uniq
+  end
     def normalize_brand_name(value)
       I18n.transliterate(value.to_s).strip.downcase.gsub(/\s+/, " ")
     end

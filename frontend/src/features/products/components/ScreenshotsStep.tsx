@@ -2,6 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, LoaderCircle, Maximize2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from '../../../shared/i18n'
+import { providerLogoClass, providerLogoFile } from '../utils/providerLogo'
 import { useAuth } from '../../../app/providers/AuthProvider'
 import type { useProductScreenshotsStep } from '../hooks/useProductScreenshotsStep'
 import { findCatalogBrand, type ProductIdentityReview } from '../utils/productVerification'
@@ -56,16 +57,8 @@ function ScreenshotImage({ screenshotUrl, providerName, onExpand }: ScreenshotIm
 }
 
 function ProviderBadge({ name }: { name: string }) {
-  const slug = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '')
-  const logoFiles: Record<string, string> = {
-    amazon: 'amazon.svg',
-    carrefour: 'carrefour.svg',
-    primor: 'primor.svg',
-    druni: 'druni.svg',
-    elcorteingles: 'el-corte-ingles.svg',
-  }
-  const logoFile = logoFiles[slug]
-  const logoClass = slug === 'primor' ? 'h-4 w-auto max-w-12 object-contain' : 'h-5 w-7 object-contain'
+  const logoFile = providerLogoFile(name)
+  const logoClass = providerLogoClass(name)
   return (
     <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/40 px-2 py-1 text-xs font-semibold text-slate-100">
       {logoFile ? <img src={`/providers/${logoFile}`} alt="" className={logoClass} /> : <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full bg-cyan-500/20 text-[10px] text-cyan-200">{name.slice(0, 1).toUpperCase()}</span>}
