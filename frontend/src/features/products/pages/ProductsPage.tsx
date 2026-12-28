@@ -15,7 +15,6 @@ import { apiClient } from '../../../shared/api/client'
 import { useAuth } from '../../../app/providers/AuthProvider'
 import { useTranslation } from '../../../shared/i18n'
 import { AddProductButton } from '../components/AddProductButton'
-import { ProductIdentifierLookup } from '../components/ProductIdentifierLookup'
 import { categoryIcon } from '../utils/categoryIcon'
 
 const PAGE_SIZE = 12
@@ -275,8 +274,6 @@ export function ProductsPage() {
               <AddProductButton onProductCreated={handleProductCreated} />
             </div>
           </section>
-
-          <ProductIdentifierLookup />
         </>
       )}
 
