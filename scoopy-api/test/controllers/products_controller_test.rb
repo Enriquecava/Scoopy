@@ -86,6 +86,11 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal [ reference_match.id ], response.parsed_body.fetch("products").map { |item| item.fetch("id") }
+
+    get products_url, params: { filter: reference_match.id.to_s, per_page: 10 }, headers: @auth_headers
+
+    assert_response :success
+    assert_equal [ reference_match.id ], response.parsed_body.fetch("products").map { |item| item.fetch("id") }
   end
 
   test "should filter by multiple brands and categories" do
