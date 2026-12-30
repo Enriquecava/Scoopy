@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../../shared/api/client'
 import { useTranslation } from '../../../shared/i18n'
+import { persistListingPresentation, persistProductPresentation } from '../utils/productDetailEditing'
 
 type CatalogItem = { id: number; name: string }
 type Listing = { id: number; provider_id: string | number; provider_name: string | null; ssn: string | null; product_presentation_id: number }
@@ -85,9 +86,7 @@ export function ProductEnrichment({ product, onChanged, showCatalogFields = true
 
   const savePresentation = (event: FormEvent) => {
     event.preventDefault()
-    const payload = { presentation: { value: value || null, unit_measure_id: measure || null } }
-    const url = `/products/${product.id}/presentations`
-    void run(() => presentationId ? apiClient.patch(`${url}/${presentationId}`, payload) : apiClient.post(url, payload))
+    void run(() => persistProductPresentation(product.id, presentationId ? Number(presentationId) : null, value, measure))
   }
 
   const selectPresentation = (id: string) => {
@@ -128,7 +127,7 @@ export function ProductEnrichment({ product, onChanged, showCatalogFields = true
           <span>{listing.provider_name}: {listing.ssn}</span>
           <select className={inputClass} value={listing.product_presentation_id} disabled={busy} onChange={(event) => {
             if (window.confirm(t('products.enrichment.reassignmentConfirm'))) {
-              void run(() => apiClient.patch(`/products/${product.id}/provider_listings/${listing.id}`, { listing: { product_presentation_id: event.target.value } }))
+              void run(() => persistListingPresentation(product.id, listing.id, event.target.value))
             }
           }}>
             {product.presentations.map((item) => <option key={item.id} value={item.id}>{item.unit && item.unit_measure ? `${item.unit.value} ${item.unit_measure.name}` : t('products.enrichment.unknown')}</option>)}

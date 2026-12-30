@@ -14,6 +14,7 @@ import {
 } from '../utils/priceNormalization'
 import { downsamplePriceHistory, minimumPricePerWindow } from '../utils/downsamplePriceHistory'
 import { providerLogoClass, providerLogoFile } from '../utils/providerLogo'
+import { persistListingPresentation, persistProductPresentation, productDetailUpdatePayload } from '../utils/productDetailEditing'
 
 type ProviderProduct = {
   id: number
@@ -50,7 +51,7 @@ function ProductImage({ src, alt, className }: { src?: string | null; alt: strin
   )
 }
 
-function InlinePresentationEditor({
+export function InlinePresentationEditor({
   productId,
   presentation,
   onCancel,
@@ -90,14 +91,7 @@ function InlinePresentationEditor({
     setBusy(true)
     setError(false)
     try {
-      const payload = {
-        presentation: { value: value || null, unit_measure_id: measureId || null },
-      }
-      if (presentation) {
-        await apiClient.patch(`/products/${productId}/presentations/${presentation.id}`, payload)
-      } else {
-        await apiClient.post(`/products/${productId}/presentations`, payload)
-      }
+      await persistProductPresentation(productId, presentation?.id ?? null, value, measureId)
       onSaved()
     } catch {
       setError(true)
@@ -123,6 +117,90 @@ function InlinePresentationEditor({
       <button type="submit" disabled={busy} className="scoopy-primary-button px-3 py-2 text-xs">{t('products.enrichment.save')}</button>
       <button type="button" disabled={busy} onClick={onCancel} className="scoopy-secondary-button px-3 py-2 text-xs">{t('admin.cancel')}</button>
     </form>
+  )
+}
+
+export function ProductAdminActions({
+  role,
+  isEditing,
+  isSaving,
+  onEdit,
+  onSave,
+  onCancel,
+  onDelete,
+}: {
+  role: 'user' | 'admin' | null
+  isEditing: boolean
+  isSaving: boolean
+  onEdit: () => void
+  onSave: () => void
+  onCancel: () => void
+  onDelete: () => void
+}) {
+  const { t } = useTranslation()
+  if (role !== 'admin') return null
+
+  return (
+    <div className="flex shrink-0 flex-wrap gap-2 sm:pl-3">
+      {isEditing ? (
+        <>
+          <button type="button" onClick={onCancel} aria-label={t('admin.cancel')} title={t('admin.cancel')} className="inline-flex items-center justify-center rounded-xl border border-white/10 px-3 py-2 text-slate-200 hover:bg-white/5"><X className="h-5 w-5" /></button>
+          <button type="button" onClick={onSave} disabled={isSaving} className="scoopy-primary-button px-4 py-2 text-sm"><Save className="h-4 w-4" />{isSaving ? t('admin.savingProduct') : t('admin.saveProduct')}</button>
+        </>
+      ) : (
+        <>
+          <button type="button" onClick={onEdit} aria-label={t('admin.editProduct')} title={t('admin.editProduct')} className="inline-flex items-center justify-center rounded-xl border border-white/15 px-3 py-2 text-slate-100 hover:border-cyan-400/50 hover:text-cyan-200"><Pencil className="h-5 w-5" /></button>
+          <button type="button" onClick={onDelete} aria-label={t('admin.deleteProduct')} title={t('admin.deleteProduct')} className="inline-flex items-center justify-center rounded-xl border border-rose-500/30 px-3 py-2 text-rose-300 hover:bg-rose-500/10"><Trash2 className="h-5 w-5" /></button>
+        </>
+      )}
+    </div>
+  )
+}
+
+export function PresentationAdminControls({
+  role,
+  providerName,
+  currentPresentation,
+  presentations,
+  editing,
+  onReassign,
+  onEdit,
+}: {
+  role: 'user' | 'admin' | null
+  providerName: string
+  currentPresentation: ProductPresentation | undefined
+  presentations: ProductPresentation[]
+  editing: boolean
+  onReassign: (presentationId: string) => void
+  onEdit: () => void
+}) {
+  const { t } = useTranslation()
+  if (role !== 'admin') {
+    return <p className="mt-1 font-medium text-slate-200">{currentPresentation ? presentationLabel(currentPresentation, t('products.enrichment.unknown')) : t('products.enrichment.unknown')}</p>
+  }
+
+  return (
+    <div className="mt-1 flex items-center gap-2">
+      <select
+        aria-label={`${providerName} ${t('products.detail.presentation')}`}
+        value={currentPresentation?.id ?? ''}
+        onChange={(event) => onReassign(event.target.value)}
+        className="scoopy-field min-w-0 max-w-56 px-3 py-2 text-sm"
+      >
+        {presentations.map((item) => <option key={item.id} value={item.id}>{presentationLabel(item, t('products.enrichment.unknown'))}</option>)}
+      </select>
+      {currentPresentation ? (
+        <button
+          type="button"
+          aria-label={`${t('products.enrichment.editPresentation')}: ${presentationLabel(currentPresentation, t('products.enrichment.unknown'))}`}
+          title={t('products.enrichment.editPresentation')}
+          onClick={onEdit}
+          className={`inline-flex shrink-0 items-center justify-center rounded-lg border p-2 transition ${editing ? 'border-cyan-400 text-cyan-300' : 'border-white/15 text-slate-200 hover:border-cyan-400/50 hover:text-cyan-200'}`}
+        >
+          <Pencil className="h-4 w-4" />
+        </button>
+      ) : null}
+    </div>
   )
 }
 
@@ -451,18 +529,10 @@ export function ProductDetailPage() {
     setActionError(null)
     setActionMessage(null)
     try {
-      const response = await apiClient.patch(`/products/${id}`, {
-        product: {
-          name: editName.trim(),
-          brand_id: editBrandId || null,
-          category_id: editCategoryId || null,
-          providers_products_attributes: editProviders.map((provider) => ({
-            provider_id: provider.provider_id,
-            id: provider.id,
-            ssn: provider.ssn?.trim() ?? '',
-          })),
-        },
-      })
+      const response = await apiClient.patch(
+        `/products/${id}`,
+        productDetailUpdatePayload(editName, editBrandId, editCategoryId, editProviders),
+      )
       setProduct(response.data as ProductDetail)
       setIsEditing(false)
       setActionMessage(t('admin.productUpdated'))
@@ -482,9 +552,7 @@ export function ProductDetailPage() {
 
     setActionError(null)
     try {
-      await apiClient.patch(`/products/${id}/provider_listings/${listing.id}`, {
-        listing: { product_presentation_id: presentationId },
-      })
+      await persistListingPresentation(id, listing.id, presentationId)
       window.location.reload()
     } catch (error: unknown) {
       const status = typeof error === 'object' && error !== null && 'response' in error
@@ -753,21 +821,15 @@ export function ProductDetailPage() {
                 <p className="mt-1 break-all text-sm font-medium text-slate-100" title={String(product.id)}>{String(product.id)}</p>
               </div>
             </div>
-            {role === 'admin' ? (
-              <div className="flex shrink-0 flex-wrap gap-2 sm:pl-3">
-                {isEditing ? (
-                  <>
-                    <button type="button" onClick={() => setIsEditing(false)} aria-label={t('admin.cancel')} title={t('admin.cancel')} className="inline-flex items-center justify-center rounded-xl border border-white/10 px-3 py-2 text-slate-200 hover:bg-white/5"><X className="h-5 w-5" /></button>
-                    <button type="button" onClick={() => void saveProduct()} disabled={isSaving} className="scoopy-primary-button px-4 py-2 text-sm"><Save className="h-4 w-4" />{isSaving ? t('admin.savingProduct') : t('admin.saveProduct')}</button>
-                  </>
-                ) : (
-                  <>
-                    <button type="button" onClick={startEditing} aria-label={t('admin.editProduct')} title={t('admin.editProduct')} className="inline-flex items-center justify-center rounded-xl border border-white/15 px-3 py-2 text-slate-100 hover:border-cyan-400/50 hover:text-cyan-200"><Pencil className="h-5 w-5" /></button>
-                    <button type="button" onClick={() => void deleteProduct()} aria-label={t('admin.deleteProduct')} title={t('admin.deleteProduct')} className="inline-flex items-center justify-center rounded-xl border border-rose-500/30 px-3 py-2 text-rose-300 hover:bg-rose-500/10"><Trash2 className="h-5 w-5" /></button>
-                  </>
-                )}
-              </div>
-            ) : null}
+            <ProductAdminActions
+              role={role}
+              isEditing={isEditing}
+              isSaving={isSaving}
+              onEdit={startEditing}
+              onSave={() => void saveProduct()}
+              onCancel={() => setIsEditing(false)}
+              onDelete={() => void deleteProduct()}
+            />
           </section>
 
           {actionMessage ? <p className="rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-300">{actionMessage}</p> : null}
@@ -910,36 +972,18 @@ export function ProductDetailPage() {
                         <div className="flex items-start justify-between gap-3">
                           <div>
                             <p className="text-xs text-slate-500">{t('products.detail.presentation')}</p>
-                            {role === 'admin' ? (
-                              <div className="mt-1 flex items-center gap-2">
-                                <select
-                                  aria-label={`${providerName} ${t('products.detail.presentation')}`}
-                                  value={provider.product_presentation_id}
-                                  onChange={(event) => void reassignListingPresentation(provider, event.target.value)}
-                                  className="scoopy-field min-w-0 max-w-56 px-3 py-2 text-sm"
-                                >
-                                  {product.presentations.map((item) => (
-                                    <option key={item.id} value={item.id}>{presentationLabel(item, t('products.enrichment.unknown'))}</option>
-                                  ))}
-                                </select>
-                                {presentation ? (
-                                  <button
-                                    type="button"
-                                    aria-label={`${t('admin.editProduct')}: ${presentationLabel(presentation, t('products.enrichment.unknown'))}`}
-                                    title={t('admin.editProduct')}
-                                    onClick={() => {
-                                      setIsAddingPresentation(false)
-                                      setEditingPresentationListingId((current) => current === provider.id ? null : provider.id)
-                                    }}
-                                    className={`inline-flex shrink-0 items-center justify-center rounded-lg border p-2 transition ${editingPresentationListingId === provider.id ? 'border-cyan-400 text-cyan-300' : 'border-white/15 text-slate-200 hover:border-cyan-400/50 hover:text-cyan-200'}`}
-                                  >
-                                    <Pencil className="h-4 w-4" />
-                                  </button>
-                                ) : null}
-                              </div>
-                            ) : (
-                              <p className="mt-1 font-medium text-slate-200">{presentation ? presentationLabel(presentation, t('products.enrichment.unknown')) : t('products.enrichment.unknown')}</p>
-                            )}
+                            <PresentationAdminControls
+                              role={role}
+                              providerName={providerName}
+                              currentPresentation={presentation}
+                              presentations={product.presentations}
+                              editing={editingPresentationListingId === provider.id}
+                              onReassign={(presentationId) => void reassignListingPresentation(provider, presentationId)}
+                              onEdit={() => {
+                                setIsAddingPresentation(false)
+                                setEditingPresentationListingId((current) => current === provider.id ? null : provider.id)
+                              }}
+                            />
                           </div>
                           <div className="text-right">
                             <p className="text-xs text-slate-500">{t('products.detail.packagePrice')}</p>
