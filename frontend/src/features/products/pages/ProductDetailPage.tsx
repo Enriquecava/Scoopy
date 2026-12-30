@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, PackageOpen, Pencil, Save, Trash2, TrendingUp, X } from 'lucide-react'
+import { ArrowLeft, PackageOpen, Pencil, Plus, Save, Tag, Trash2, TrendingUp, X } from 'lucide-react'
 import { apiClient } from '../../../shared/api/client'
 import { useAuth } from '../../../app/providers/AuthProvider'
 import { useTranslation } from '../../../shared/i18n'
@@ -13,6 +13,7 @@ import {
   priceHistoryForPresentation,
 } from '../utils/priceNormalization'
 import { downsamplePriceHistory, minimumPricePerWindow } from '../utils/downsamplePriceHistory'
+import { providerLogoClass, providerLogoFile } from '../utils/providerLogo'
 
 type ProviderProduct = {
   id: number
@@ -25,10 +26,104 @@ type ProviderProduct = {
 type ProductDetail = {
   id: string | number
   name: string
+  image_url?: string | null
   providers_products?: ProviderProduct[]
   brand: { id: number; name: string } | null
   category: { id: number; name: string } | null
   presentations: ProductPresentation[]
+}
+
+type CatalogOption = { id: number; name: string }
+type DetailTab = 'offers' | 'history'
+
+function ProductImage({ src, alt, className }: { src?: string | null; alt: string; className: string }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const imageSrc = src && failedSrc !== src ? src : '/products/product-placeholder.svg'
+
+  return (
+    <img
+      src={imageSrc}
+      alt={alt}
+      className={className}
+      onError={() => setFailedSrc(src ?? '')}
+    />
+  )
+}
+
+function InlinePresentationEditor({
+  productId,
+  presentation,
+  onCancel,
+  onSaved,
+}: {
+  productId: string | number
+  presentation: ProductPresentation | null
+  onCancel: () => void
+  onSaved: () => void
+}) {
+  const { t } = useTranslation()
+  const [measures, setMeasures] = useState<CatalogOption[]>([])
+  const [value, setValue] = useState(presentation?.unit?.value ?? '')
+  const [measureId, setMeasureId] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    apiClient.get('/unit_measures')
+      .then(({ data }) => {
+        const options = Array.isArray(data) ? data as CatalogOption[] : []
+        if (cancelled) return
+        setMeasures(options)
+        setMeasureId(String(options.find((item) => item.name === presentation?.unit_measure?.name)?.id ?? ''))
+      })
+      .catch(() => {
+        if (!cancelled) setError(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [presentation?.unit_measure?.name])
+
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setBusy(true)
+    setError(false)
+    try {
+      const payload = {
+        presentation: { value: value || null, unit_measure_id: measureId || null },
+      }
+      if (presentation) {
+        await apiClient.patch(`/products/${productId}/presentations/${presentation.id}`, payload)
+      } else {
+        await apiClient.post(`/products/${productId}/presentations`, payload)
+      }
+      onSaved()
+    } catch {
+      setError(true)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="mt-3 grid gap-2 rounded-xl border border-cyan-400/30 bg-slate-950/50 p-3 sm:grid-cols-[1fr_1.2fr_auto_auto] sm:items-end">
+      <p className="text-sm font-semibold text-slate-100 sm:col-span-4">{t(presentation ? 'products.enrichment.editPresentation' : 'products.enrichment.addPresentation')}</p>
+      <label className="text-xs text-slate-400">
+        {t('products.enrichment.quantity')}
+        <input type="number" min="0.0001" step="0.0001" value={value} onChange={(event) => setValue(event.target.value)} className="scoopy-field mt-1 w-full px-3 py-2 text-sm" />
+      </label>
+      <label className="text-xs text-slate-400">
+        {t('products.enrichment.measure')}
+        <select value={measureId} onChange={(event) => setMeasureId(event.target.value)} className="scoopy-field mt-1 w-full px-3 py-2 text-sm">
+          <option value="">—</option>
+          {measures.map((measure) => <option key={measure.id} value={measure.id}>{measure.name}</option>)}
+        </select>
+      </label>
+      {error ? <p role="alert" className="text-xs text-rose-300 sm:col-span-2">{t('products.enrichment.saveError')}</p> : null}
+      <button type="submit" disabled={busy} className="scoopy-primary-button px-3 py-2 text-xs">{t('products.enrichment.save')}</button>
+      <button type="button" disabled={busy} onClick={onCancel} className="scoopy-secondary-button px-3 py-2 text-xs">{t('admin.cancel')}</button>
+    </form>
+  )
 }
 
 type ProductPresentation = {
@@ -231,6 +326,13 @@ export function ProductDetailPage() {
   const [isEditing, setIsEditing] = useState(false)
   const [editName, setEditName] = useState('')
   const [editProviders, setEditProviders] = useState<ProviderProduct[]>([])
+  const [editingPresentationListingId, setEditingPresentationListingId] = useState<number | null>(null)
+  const [isAddingPresentation, setIsAddingPresentation] = useState(false)
+  const [editBrandId, setEditBrandId] = useState('')
+  const [editCategoryId, setEditCategoryId] = useState('')
+  const [brands, setBrands] = useState<CatalogOption[]>([])
+  const [categories, setCategories] = useState<CatalogOption[]>([])
+  const [activeDetailTab, setActiveDetailTab] = useState<DetailTab>('offers')
   const [actionMessage, setActionMessage] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
@@ -264,6 +366,9 @@ export function ProductDetailPage() {
         setSelectedPresentation(null)
         setEditName(productPayload.name)
         setEditProviders(productPayload.providers_products ?? [])
+        setEditBrandId(String(productPayload.brand?.id ?? ''))
+        setEditCategoryId(String(productPayload.category?.id ?? ''))
+        setActiveDetailTab('offers')
         try {
           const incidentsResponse = await apiClient.get(`/products/${id}/incidents`)
           setScraperIncidents(Array.isArray(incidentsResponse.data) ? incidentsResponse.data : [])
@@ -279,6 +384,25 @@ export function ProductDetailPage() {
 
     void loadProductDetail()
   }, [id, isAuthenticated, navigate])
+
+  useEffect(() => {
+    if (!isAuthenticated || role !== 'admin') return
+
+    let cancelled = false
+    Promise.all([apiClient.get('/brands'), apiClient.get('/categories')])
+      .then(([brandResponse, categoryResponse]) => {
+        if (cancelled) return
+        setBrands(Array.isArray(brandResponse.data) ? brandResponse.data : brandResponse.data.items ?? [])
+        setCategories(Array.isArray(categoryResponse.data) ? categoryResponse.data : categoryResponse.data.items ?? [])
+      })
+      .catch(() => {
+        if (!cancelled) setActionError('products.enrichment.loadError')
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [isAuthenticated, role])
 
   useEffect(() => {
     if (!isAuthenticated || !id) {
@@ -314,6 +438,8 @@ export function ProductDetailPage() {
     if (!product) return
     setEditName(product.name)
     setEditProviders(product.providers_products ?? [])
+    setEditBrandId(String(product.brand?.id ?? ''))
+    setEditCategoryId(String(product.category?.id ?? ''))
     setActionError(null)
     setActionMessage(null)
     setIsEditing(true)
@@ -328,6 +454,8 @@ export function ProductDetailPage() {
       const response = await apiClient.patch(`/products/${id}`, {
         product: {
           name: editName.trim(),
+          brand_id: editBrandId || null,
+          category_id: editCategoryId || null,
           providers_products_attributes: editProviders.map((provider) => ({
             provider_id: provider.provider_id,
             id: provider.id,
@@ -345,6 +473,24 @@ export function ProductDetailPage() {
       setActionError(status === 403 ? t('auth.errors.forbidden') : t('admin.updateError'))
     } finally {
       setIsSaving(false)
+    }
+  }
+
+  const reassignListingPresentation = async (listing: ProviderProduct, presentationId: string) => {
+    if (!id || String(listing.product_presentation_id) === presentationId) return
+    if (!window.confirm(t('products.enrichment.reassignmentConfirm'))) return
+
+    setActionError(null)
+    try {
+      await apiClient.patch(`/products/${id}/provider_listings/${listing.id}`, {
+        listing: { product_presentation_id: presentationId },
+      })
+      window.location.reload()
+    } catch (error: unknown) {
+      const status = typeof error === 'object' && error !== null && 'response' in error
+        ? (error as { response?: { status?: number } }).response?.status
+        : undefined
+      setActionError(status === 403 ? t('auth.errors.forbidden') : t('products.enrichment.saveError'))
     }
   }
 
@@ -532,7 +678,7 @@ export function ProductDetailPage() {
       <button
         type="button"
         onClick={() => navigate('/products')}
-        className="scoopy-secondary-button inline-flex items-center gap-2 px-3 py-2 text-sm"
+        className="inline-flex items-center gap-2 px-1 py-1 text-sm font-medium text-cyan-300 transition hover:text-cyan-200"
       >
         <ArrowLeft className="h-4 w-4" />
         {t('products.detail.backToProducts')}
@@ -546,86 +692,155 @@ export function ProductDetailPage() {
 
       {!loading && !error && product ? (
         <>
-          <section className="scoopy-panel p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-sm uppercase tracking-[0.35em] text-cyan-400">{t('products.detail.productLabel')}</p>
-                <h2 className="mt-2 text-2xl font-semibold">{product.name}</h2>
-                <p className="mt-2 text-sm text-slate-400">{[product.brand?.name, product.category?.name].filter(Boolean).join(' · ')}</p>
-                <p className="mt-2 text-sm text-slate-400">{t('products.detail.refreshInfo')}</p>
-              </div>
-              {role === 'admin' ? (
-                <div className="flex gap-2">
-                  {isEditing ? (
-                    <>
-                      <button type="button" onClick={() => setIsEditing(false)} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-sm text-slate-300"><X className="h-4 w-4" />{t('admin.cancel')}</button>
-                      <button type="button" onClick={() => void saveProduct()} disabled={isSaving} className="scoopy-primary-button px-3 py-2 text-sm"><Save className="h-4 w-4" />{isSaving ? t('admin.savingProduct') : t('admin.saveProduct')}</button>
-                    </>
-                  ) : (
-                    <>
-                      <button type="button" onClick={startEditing} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-sm text-slate-300"><Pencil className="h-4 w-4" />{t('admin.editProduct')}</button>
-                      <button type="button" onClick={() => void deleteProduct()} className="inline-flex items-center gap-2 rounded-xl border border-rose-500/30 px-3 py-2 text-sm text-rose-300"><Trash2 className="h-4 w-4" />{t('admin.deleteProduct')}</button>
-                    </>
-                  )}
-                </div>
-              ) : null}
-              <div className="rounded-2xl border border-cyan-500/20 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-300">
-                <div className="flex items-center gap-2">
-                  <PackageOpen className="h-4 w-4" />
-                  <span>{t('products.detail.offerCount', { count: product.providers_products?.length ?? 0 })}</span>
-                </div>
-              </div>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              {isEditing ? (
+                <input
+                  aria-label={t('products.detail.name')}
+                  value={editName}
+                  onChange={(event) => setEditName(event.target.value)}
+                  className="scoopy-field w-full max-w-3xl px-3 py-2 text-3xl font-semibold"
+                />
+              ) : (
+                <h1 className="text-3xl font-bold tracking-tight text-slate-50 sm:text-4xl">{product.name}</h1>
+              )}
+              {!isEditing ? <p className="mt-2 text-sm text-slate-400">{t('products.detail.refreshInfo')}</p> : null}
             </div>
+          </div>
 
-            <div className="mt-6">
-              <div className="scoopy-inset p-5">
-                <h3 className="text-lg font-semibold">{t('products.detail.productInfo')}</h3>
-                <dl className="mt-4 space-y-3 text-sm text-slate-300">
-                  <div className="flex justify-between gap-4 border-b border-white/10 pb-3">
-                    <dt className="text-slate-400">{t('products.detail.name')}</dt>
-                    <dd className="font-medium text-slate-100">{isEditing ? <input value={editName} onChange={(event) => setEditName(event.target.value)} className="scoopy-field px-2 py-1 text-right" /> : product.name}</dd>
-                  </div>
-                  <div className="flex justify-between gap-4 border-b border-white/10 pb-3">
-                    <dt className="text-slate-400">{t('products.detail.identifier')}</dt>
-                    <dd className="font-medium text-slate-100">{String(product.id)}</dd>
-                  </div>
-                </dl>
+          <section className="scoopy-panel flex flex-col gap-5 p-4 sm:flex-row sm:items-center sm:p-5">
+            <ProductImage
+              key={String(product.id)}
+              src={product.image_url}
+              alt={product.name}
+              className="h-24 w-24 shrink-0 rounded-2xl border border-white/10 bg-slate-950/40 object-contain p-1 sm:h-28 sm:w-28"
+            />
+            <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:items-center xl:gap-0">
+              <div className="min-w-0 xl:px-5">
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{t('products.enrichment.brand')}</p>
+                {isEditing ? (
+                  <select
+                    aria-label={t('products.enrichment.brand')}
+                    value={editBrandId}
+                    onChange={(event) => setEditBrandId(event.target.value)}
+                    className="scoopy-field mt-1 w-full min-w-36 px-3 py-2 text-sm"
+                  >
+                    <option value="">—</option>
+                    {brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
+                  </select>
+                ) : <p className="mt-1 truncate text-base font-medium text-slate-100">{product.brand?.name ?? '—'}</p>}
+              </div>
+              <div className="min-w-0 border-white/10 sm:border-l xl:px-5">
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{t('products.enrichment.category')}</p>
+                {isEditing ? (
+                  <select
+                    aria-label={t('products.enrichment.category')}
+                    value={editCategoryId}
+                    onChange={(event) => setEditCategoryId(event.target.value)}
+                    className="scoopy-field mt-1 w-full min-w-36 px-3 py-2 text-sm"
+                  >
+                    <option value="">—</option>
+                    {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                  </select>
+                ) : <p className="mt-1 truncate text-base font-medium text-slate-100">{product.category?.name ?? '—'}</p>}
+              </div>
+              <div className="border-white/10 sm:border-l xl:px-5">
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{t('products.detail.offers')}</p>
+                <p className="mt-1 text-base font-semibold text-cyan-200">{t('products.detail.offerCount', { count: product.providers_products?.length ?? 0 })}</p>
+              </div>
+              <div className="min-w-0 border-white/10 sm:border-l xl:px-5">
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{t('products.detail.identifier')}</p>
+                <p className="mt-1 break-all text-sm font-medium text-slate-100" title={String(product.id)}>{String(product.id)}</p>
               </div>
             </div>
+            {role === 'admin' ? (
+              <div className="flex shrink-0 flex-wrap gap-2 sm:pl-3">
+                {isEditing ? (
+                  <>
+                    <button type="button" onClick={() => setIsEditing(false)} aria-label={t('admin.cancel')} title={t('admin.cancel')} className="inline-flex items-center justify-center rounded-xl border border-white/10 px-3 py-2 text-slate-200 hover:bg-white/5"><X className="h-5 w-5" /></button>
+                    <button type="button" onClick={() => void saveProduct()} disabled={isSaving} className="scoopy-primary-button px-4 py-2 text-sm"><Save className="h-4 w-4" />{isSaving ? t('admin.savingProduct') : t('admin.saveProduct')}</button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" onClick={startEditing} aria-label={t('admin.editProduct')} title={t('admin.editProduct')} className="inline-flex items-center justify-center rounded-xl border border-white/15 px-3 py-2 text-slate-100 hover:border-cyan-400/50 hover:text-cyan-200"><Pencil className="h-5 w-5" /></button>
+                    <button type="button" onClick={() => void deleteProduct()} aria-label={t('admin.deleteProduct')} title={t('admin.deleteProduct')} className="inline-flex items-center justify-center rounded-xl border border-rose-500/30 px-3 py-2 text-rose-300 hover:bg-rose-500/10"><Trash2 className="h-5 w-5" /></button>
+                  </>
+                )}
+              </div>
+            ) : null}
           </section>
 
-          <section className="scoopy-panel p-6">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          {actionMessage ? <p className="rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-300">{actionMessage}</p> : null}
+          {actionError ? <p className="rounded-xl bg-rose-500/10 p-3 text-sm text-rose-300">{actionError}</p> : null}
+
+          <div role="tablist" aria-label={t('products.detail.productSections')} className="flex gap-2 overflow-x-auto border-b border-white/10">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeDetailTab === 'offers'}
+              onClick={() => setActiveDetailTab('offers')}
+              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${activeDetailTab === 'offers' ? 'border-cyan-400 text-cyan-300' : 'border-transparent text-slate-300 hover:text-white'}`}
+            >
+              <Tag className="h-5 w-5" />{t('products.detail.offersAndPrices')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeDetailTab === 'history'}
+              onClick={() => setActiveDetailTab('history')}
+              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${activeDetailTab === 'history' ? 'border-cyan-400 text-cyan-300' : 'border-transparent text-slate-300 hover:text-white'}`}
+            >
+              <TrendingUp className="h-5 w-5" />{t('products.detail.priceHistory')}
+            </button>
+          </div>
+
+          {previousIncidents.length > 0 ? (
+            <section className="scoopy-panel p-4 text-sm text-rose-300">
+              <p>{t('products.enrichment.previousIncidents')}</p>
+              <ul>{previousIncidents.map((incident) => <li key={`${incident.provider_id}-${incident.providers_product_id}-${incident.created_at}`}>
+                {incident.provider_name ?? t('products.detail.provider')} · {formatDate(incident.created_at, locale)}
+              </li>)}</ul>
+            </section>
+          ) : null}
+
+          {activeDetailTab === 'offers' ? <section className="scoopy-panel p-4 sm:p-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <h3 className="text-xl font-semibold">{t('products.detail.providers')}</h3>
+                <h2 className="text-2xl font-semibold">{t('products.detail.offersByProvider')}</h2>
                 <p className="mt-1 text-sm text-slate-400">{t('products.detail.providersComparisonHint')}</p>
               </div>
-              <label className="block text-sm text-slate-300">
-                {t('products.enrichment.presentation')}
-                <select
-                  value={selectedPresentation ?? ''}
-                  onChange={(event) => setSelectedPresentation(event.target.value ? Number(event.target.value) : null)}
-                  className="scoopy-field mt-2 block w-full p-2 sm:min-w-64"
+              {role === 'admin' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingPresentationListingId(null)
+                    setIsAddingPresentation((current) => !current)
+                  }}
+                  className="scoopy-secondary-button inline-flex items-center gap-2 px-3 py-2 text-sm"
                 >
-                  <option value="">{t('products.detail.allPresentations')}</option>
-                  {product.presentations.map((presentation) => (
-                    <option key={presentation.id} value={presentation.id}>
-                      {presentationLabel(presentation, t('products.enrichment.unknown'))}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <Plus className="h-4 w-4" />{t('products.enrichment.addPresentation')}
+                </button>
+              ) : null}
             </div>
 
-            <div className="mt-4 flex gap-2 overflow-x-auto pb-2">
+            {isAddingPresentation ? (
+              <InlinePresentationEditor
+                productId={product.id}
+                presentation={null}
+                onCancel={() => setIsAddingPresentation(false)}
+                onSaved={() => window.location.reload()}
+              />
+            ) : null}
+
+            <div className="mt-5 flex gap-2 overflow-x-auto border-b border-white/10 pb-3">
               <button
                 type="button"
                 aria-pressed={selectedPresentation === null}
                 onClick={() => setSelectedPresentation(null)}
-                className={`shrink-0 rounded-full border px-4 py-2 text-xs transition ${
+                className={`shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition ${
                   selectedPresentation === null
-                    ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-200'
-                    : 'border-white/10 text-slate-300 hover:bg-white/5'
+                    ? 'border-cyan-400 bg-cyan-400 text-slate-950'
+                    : 'border-cyan-400/50 text-slate-200 hover:bg-cyan-400/10'
                 }`}
               >
                 {t('products.detail.allOffers', { count: product.providers_products?.length ?? 0 })}
@@ -636,10 +851,10 @@ export function ProductDetailPage() {
                   type="button"
                   aria-pressed={selectedPresentation === presentation.id}
                   onClick={() => setSelectedPresentation(presentation.id)}
-                  className={`shrink-0 rounded-full border px-4 py-2 text-xs transition ${
+                  className={`shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition ${
                     selectedPresentation === presentation.id
-                      ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-200'
-                      : 'border-white/10 text-slate-300 hover:bg-white/5'
+                      ? 'border-cyan-400 bg-cyan-400 text-slate-950'
+                      : 'border-cyan-400/50 text-slate-200 hover:bg-cyan-400/10'
                   }`}
                 >
                   {presentationLabel(presentation, t('products.enrichment.unknown'))}
@@ -647,20 +862,13 @@ export function ProductDetailPage() {
               ))}
             </div>
 
-            <div className="mt-3 hidden grid-cols-[1.4fr_1fr_1fr_1.2fr_auto] gap-4 border-b border-white/10 px-4 pb-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500 md:grid">
-              <span>{t('products.detail.provider')}</span>
-              <span>{t('products.detail.presentation')}</span>
-              <span>{t('products.detail.packagePrice')}</span>
-              <span>{t('products.detail.normalizedPrice')}</span>
-              <span>{t('products.detail.status')}</span>
-            </div>
-
-            <div className="mt-3 space-y-3">
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
               {(product.providers_products ?? [])
                 .filter((provider) => selectedPresentation === null || provider.product_presentation_id === selectedPresentation)
                 .map((provider, index) => {
                   const providerKey = providerProductKey(provider, index)
                   const providerName = provider.provider_name ?? t('products.detail.provider')
+                  const logo = providerLogoFile(providerName)
                   const presentation = product.presentations.find((item) => item.id === provider.product_presentation_id)
                   const incident = scraperIncidents.find(
                     (item) => item.providers_product_id === provider.id && item.product_presentation_id === provider.product_presentation_id,
@@ -676,111 +884,123 @@ export function ProductDetailPage() {
                   const isActive = !incident
 
                   return (
-                    <article
-                      key={providerKey}
-                      className="scoopy-inset grid gap-3 p-4 md:grid-cols-[1.4fr_1fr_1fr_1.2fr_auto] md:items-center md:gap-4"
-                    >
-                      <div className="flex min-w-0 items-center justify-between gap-3 md:block">
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-slate-100">{providerName}</p>
+                    <article key={providerKey} className="scoopy-inset flex min-h-44 flex-col p-4">
+                      <div className="flex items-center gap-3 border-b border-white/10 pb-3">
+                        <div className="flex h-11 w-16 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-950/30 p-2">
+                          {logo ? <img src={`/providers/${logo}`} alt="" className={providerLogoClass(providerName)} /> : <PackageOpen className="h-5 w-5 text-cyan-300" />}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="truncate text-lg font-semibold text-slate-100">{providerName}</h3>
                           {isEditing ? (
                             <input
                               aria-label={`${providerName} SSN`}
                               value={editProviders.find((item, itemIndex) => providerProductKey(item, itemIndex) === providerKey)?.ssn ?? ''}
                               onChange={(event) => setEditProviders((current) => current.map((item, itemIndex) => providerProductKey(item, itemIndex) === providerKey ? { ...item, ssn: event.target.value } : item))}
-                              className="scoopy-field mt-1 w-full px-2 py-1 text-sm"
+                              className="scoopy-field mt-1 w-full px-2 py-1 text-xs"
                             />
                           ) : (
-                            <p className="mt-1 truncate text-xs text-slate-500">SSN: {provider.ssn ?? 'N/A'}</p>
+                            <p className="mt-1 truncate text-xs text-slate-400">SSN: {provider.ssn ?? 'N/A'}</p>
                           )}
                         </div>
-                        <span
-                          className={`group relative inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs md:hidden ${
-                            isActive ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'
-                          }`}
-                        >
-                          <span className={`h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${isActive ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'}`}>
                           {isActive ? t('products.detail.active') : t('products.detail.inactive')}
                         </span>
                       </div>
-                      <div>
-                        <span className="text-[10px] uppercase tracking-wide text-slate-500 md:hidden">{t('products.detail.presentation')}</span>
-                        <p className="text-sm text-slate-200">{presentation ? presentationLabel(presentation, t('products.enrichment.unknown')) : t('products.enrichment.unknown')}</p>
-                      </div>
-                      <div>
-                        <span className="text-[10px] uppercase tracking-wide text-slate-500 md:hidden">{t('products.detail.packagePrice')}</span>
-                        <p className="font-semibold text-slate-100">
-                          {isActive && latestPrice && Number.isFinite(numericPrice)
-                            ? formatCurrency(numericPrice, locale, latestPrice.currency ?? 'EUR')
-                            : t('products.detail.noPrice')}
-                        </p>
-                        {isActive && latestPrice ? (
-                          <p className="mt-1 text-xs text-slate-500">
-                            {t('products.detail.priceObtainedAt')}: {formatDate(latestPrice.created_at, locale)}
-                          </p>
-                        ) : null}
-                      </div>
-                      <div>
-                        <span className="text-[10px] uppercase tracking-wide text-slate-500 md:hidden">{t('products.detail.normalizedPrice')}</span>
-                        {isActive && latestPrice && normalizedPrice !== null && normalizedUnitForListing ? (
-                          <>
-                            <p className="font-semibold text-cyan-200">
-                              {formatNormalizedCurrency(normalizedPrice, locale, latestPrice.currency ?? 'EUR')}/{normalizedUnitForListing}
+                      <div className="flex flex-1 flex-col justify-between gap-4 pt-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-xs text-slate-500">{t('products.detail.presentation')}</p>
+                            {role === 'admin' ? (
+                              <div className="mt-1 flex items-center gap-2">
+                                <select
+                                  aria-label={`${providerName} ${t('products.detail.presentation')}`}
+                                  value={provider.product_presentation_id}
+                                  onChange={(event) => void reassignListingPresentation(provider, event.target.value)}
+                                  className="scoopy-field min-w-0 max-w-56 px-3 py-2 text-sm"
+                                >
+                                  {product.presentations.map((item) => (
+                                    <option key={item.id} value={item.id}>{presentationLabel(item, t('products.enrichment.unknown'))}</option>
+                                  ))}
+                                </select>
+                                {presentation ? (
+                                  <button
+                                    type="button"
+                                    aria-label={`${t('admin.editProduct')}: ${presentationLabel(presentation, t('products.enrichment.unknown'))}`}
+                                    title={t('admin.editProduct')}
+                                    onClick={() => {
+                                      setIsAddingPresentation(false)
+                                      setEditingPresentationListingId((current) => current === provider.id ? null : provider.id)
+                                    }}
+                                    className={`inline-flex shrink-0 items-center justify-center rounded-lg border p-2 transition ${editingPresentationListingId === provider.id ? 'border-cyan-400 text-cyan-300' : 'border-white/15 text-slate-200 hover:border-cyan-400/50 hover:text-cyan-200'}`}
+                                  >
+                                    <Pencil className="h-4 w-4" />
+                                  </button>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <p className="mt-1 font-medium text-slate-200">{presentation ? presentationLabel(presentation, t('products.enrichment.unknown')) : t('products.enrichment.unknown')}</p>
+                            )}
+                          </div>
+                          <div className="text-right">
+                            <p className="text-xs text-slate-500">{t('products.detail.packagePrice')}</p>
+                            <p className="mt-1 text-xl font-bold text-slate-50">
+                              {isActive && latestPrice && Number.isFinite(numericPrice)
+                                ? formatCurrency(numericPrice, locale, latestPrice.currency ?? 'EUR')
+                                : t('products.detail.noPrice')}
                             </p>
-                            <p className="mt-1 text-xs text-slate-500">{t('products.detail.normalizedPriceHint')}</p>
-                          </>
-                        ) : (
-                          <p className="text-sm text-slate-500">—</p>
-                        )}
+                          </div>
+                        </div>
+                        <div className="flex items-end justify-between gap-3 border-t border-white/10 pt-3">
+                          {isActive && latestPrice && normalizedPrice !== null && normalizedUnitForListing ? (
+                            <div>
+                              <p className="text-xs text-slate-500">{t('products.detail.normalizedPrice')}</p>
+                              <p className="mt-1 font-semibold text-cyan-200">{formatNormalizedCurrency(normalizedPrice, locale, latestPrice.currency ?? 'EUR')}/{normalizedUnitForListing}</p>
+                            </div>
+                          ) : <span className="text-xs text-slate-500">{t('products.detail.normalizationNotice')}</span>}
+                          {incident ? (
+                            <p className="text-right text-xs text-rose-300">{t('products.detail.incidentSince')}: {formatDate(incident.created_at, locale)}</p>
+                          ) : latestPrice ? (
+                            <p className="text-right text-xs text-slate-500">{formatDate(latestPrice.created_at, locale)}</p>
+                          ) : null}
+                        </div>
                       </div>
-                      <span
-                        className={`group relative hidden w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs md:inline-flex ${
-                          isActive ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'
-                        }`}
-                      >
-                        <span className={`h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-400' : 'bg-rose-400'}`} />
-                        {isActive ? t('products.detail.active') : t('products.detail.inactive')}
-                        {incident ? (
-                          <span className="pointer-events-none absolute right-0 top-full z-20 mt-2 w-max rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-xs font-normal text-slate-100 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
-                            {t('products.detail.incidentSince')}: {formatDate(incident.created_at, locale)}
-                          </span>
-                        ) : null}
-                      </span>
+                      {role === 'admin' && editingPresentationListingId === provider.id && presentation ? (
+                        <InlinePresentationEditor
+                          productId={product.id}
+                          presentation={presentation}
+                          onCancel={() => setEditingPresentationListingId(null)}
+                          onSaved={() => window.location.reload()}
+                        />
+                      ) : null}
                     </article>
                   )
                 })}
-              {(product.providers_products ?? []).filter((provider) =>
-                selectedPresentation === null || provider.product_presentation_id === selectedPresentation,
-              ).length === 0 ? (
-                <p className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
-                  {t('products.detail.noProviders')}
-                </p>
-              ) : null}
             </div>
-            <p className="mt-4 text-xs text-slate-500">{t('products.detail.normalizationNotice')}</p>
-          </section>
-
-          <section className="scoopy-panel p-6">
-            {previousIncidents.length > 0 ? (
-              <div className="mt-4 text-sm text-rose-300">
-                <p>{t('products.enrichment.previousIncidents')}</p>
-                <ul>
-                  {previousIncidents.map((incident) => <li key={`${incident.provider_id}-${incident.providers_product_id}-${incident.created_at}`}>
-                    {incident.provider_name ?? t('products.detail.provider')} · {formatDate(incident.created_at, locale)}
-                  </li>)}
-                </ul>
-              </div>
+            {(product.providers_products ?? []).filter((provider) =>
+              selectedPresentation === null || provider.product_presentation_id === selectedPresentation,
+            ).length === 0 ? (
+              <p className="mt-4 rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
+                {t('products.detail.noProviders')}
+              </p>
             ) : null}
-            {role === 'admin' ? <ProductEnrichment product={product} onChanged={() => window.location.reload()} /> : null}
-          </section>
+            <p className="mt-4 text-xs text-slate-500">{t('products.detail.normalizationNotice')}</p>
+            {role === 'admin' ? (
+              <details className="mt-5 border-t border-white/10 pt-4">
+                <summary className="cursor-pointer text-sm font-medium text-slate-300 hover:text-cyan-200">{t('products.detail.adminTools')}</summary>
+                <ProductEnrichment
+                  product={product}
+                  onChanged={() => window.location.reload()}
+                  showCatalogFields={false}
+                  showPresentationFields={false}
+                />
+              </details>
+            ) : null}
+          </section> : null}
 
-          {actionMessage ? <p className="rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-300">{actionMessage}</p> : null}
-          {actionError ? <p className="rounded-xl bg-rose-500/10 p-3 text-sm text-rose-300">{actionError}</p> : null}
-
-          <section className="scoopy-panel p-6">
+          {activeDetailTab === 'history' ? <section className="scoopy-panel p-4 sm:p-6">
             <div className="flex items-center gap-2">
               <TrendingUp className="h-5 w-5 text-cyan-400" />
-              <h3 className="text-xl font-semibold">{t('products.detail.priceHistory')}</h3>
+              <h2 className="text-2xl font-semibold">{t('products.detail.priceHistory')}</h2>
             </div>
             <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <span className="text-sm text-slate-400">{t('products.detail.historyPeriod')}</span>
@@ -800,10 +1020,10 @@ export function ProductDetailPage() {
                       setActivePoint(null)
                       setHistoryPeriod(period)
                     }}
-                    className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                    className={`rounded-full border px-3 py-2 text-xs font-medium transition ${
                       historyPeriod === period
-                        ? 'border-cyan-400 bg-cyan-500 text-white shadow-sm shadow-cyan-500/20'
-                        : 'border-white/10 bg-slate-900/60 text-slate-300 hover:border-cyan-400/40 hover:text-cyan-200'
+                        ? 'border-cyan-400 bg-cyan-400 text-slate-950'
+                        : 'border-cyan-400/50 bg-transparent text-slate-200 hover:bg-cyan-400/10'
                     }`}
                   >
                     {label}
@@ -939,11 +1159,14 @@ export function ProductDetailPage() {
                     {chartAxisLegend}
                   </span>
                 </div>
+                <p className="mt-3 text-xs text-slate-500">{t('products.detail.hoverHint')}</p>
               </div>
             ) : (
-              <p className="mt-4 text-sm text-slate-400">{t('products.detail.noHistory')}</p>
+              <p className="mt-6 rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
+                {t('products.detail.noHistory')}
+              </p>
             )}
-          </section>
+          </section> : null}
         </>
       ) : null}
     </div>
