@@ -7,7 +7,7 @@ class ProvidersProduct < ApplicationRecord
 
   before_validation :assign_default_presentation, on: :create
   before_validation { self.ssn = ssn.strip if ssn.is_a?(String) }
-  validates :ssn, presence: true, uniqueness: { scope: :provider_id }
+  validates :ssn, presence: true, length: { maximum: 200 }, uniqueness: { scope: :provider_id }
   validate :presentation_belongs_to_product
 
   def provider_name

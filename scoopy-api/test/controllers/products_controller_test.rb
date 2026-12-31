@@ -390,6 +390,16 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "should reject an invalid product name on update" do
+    original_name = @product.name
+
+    patch product_url(@product), params: { product: { name: "A" } }, headers: @admin_auth_headers, as: :json
+
+    assert_response :unprocessable_content
+    assert_equal original_name, @product.reload.name
+    assert_equal "validation_failed", response.parsed_body.dig("errors", 0, "error")
+  end
+
   test "should update an existing provider product" do
     provider = Provider.create!(name: "Update provider", url: "https://update.example.com")
     providers_product = @product.providers_products.create!(provider: provider, ssn: "12345")
@@ -467,6 +477,23 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
     assert_equal "ssn cannot be blank", response.parsed_body["error"]
     assert_equal "UNCHANGED-SSN", providers_product.reload.ssn
+  end
+
+  test "should reject an overlong SSN on update without changing the product" do
+    provider = Provider.create!(name: "Overlong SSN provider", url: "https://overlong-ssn.example.com")
+    providers_product = @product.providers_products.create!(provider: provider, ssn: "UNCHANGED-SSN")
+
+    patch product_url(@product), params: {
+      product: {
+        name: "Should roll back",
+        providers_products_attributes: [ { provider_id: provider.id, ssn: "A" * 201 } ]
+      }
+    }, headers: @admin_auth_headers, as: :json
+
+    assert_response :unprocessable_content
+    assert_equal "Example product", @product.reload.name
+    assert_equal "UNCHANGED-SSN", providers_product.reload.ssn
+    assert_equal "validation_failed", response.parsed_body.dig("errors", 0, "error")
   end
 
   test "should destroy an existing provider product when _destroy is true" do

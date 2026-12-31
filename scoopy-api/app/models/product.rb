@@ -9,7 +9,7 @@ class Product < ApplicationRecord
 
   after_create :create_default_presentation!
 
-  validates :name, presence: true
+  validates :name, presence: true, length: { in: 2..255 }
   validate :catalog_references_exist
 
   def default_presentation
