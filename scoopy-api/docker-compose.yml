@@ -1,14 +1,7 @@
 services:
   api:
     platform: linux/amd64
-    build:
-      context: .
-      dockerfile: Dockerfile
-      # Gemfile.lock only locks arm64-darwin/x64-mingw/x86_64-linux platforms,
-      # and Kamal (config/deploy.yml) deploys amd64; match that on every host.
-      platforms:
-        - linux/amd64
-    image: scoopy-api
+    image: ghcr.io/${GHCR_OWNER:?Set GHCR_OWNER in the Scoopy .env file}/scoopy-api:${IMAGE_TAG:-latest}
     restart: unless-stopped
     logging:
       driver: "json-file"
@@ -58,12 +51,7 @@ services:
 
   scraper:
     platform: linux/amd64
-    build:
-      context: ../scraper
-      dockerfile: Dockerfile
-      platforms:
-        - linux/amd64
-    image: scoopy-scraper
+    image: ghcr.io/${GHCR_OWNER:?Set GHCR_OWNER in the Scoopy .env file}/scoopy-scraper:${IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
       api:
@@ -97,12 +85,7 @@ services:
   # Private HTTP proxy used by identifier browsers to enforce public-only egress.
   egress-proxy:
     platform: linux/amd64
-    build:
-      context: ../scraper
-      dockerfile: docker/egress-proxy/Dockerfile
-      platforms:
-        - linux/amd64
-    image: scoopy-egress-proxy
+    image: ghcr.io/${GHCR_OWNER:?Set GHCR_OWNER in the Scoopy .env file}/scoopy-egress-proxy:${IMAGE_TAG:-latest}
     restart: unless-stopped
     logging:
       driver: "json-file"
