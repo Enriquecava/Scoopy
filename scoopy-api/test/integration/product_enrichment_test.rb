@@ -81,7 +81,7 @@ class ProductEnrichmentTest < ActionDispatch::IntegrationTest
     get "/products/#{@product.id}/price_history", headers: @user_headers, as: :json
     assert_response :success
     histories = response.parsed_body.fetch("price_history")
-    assert_equal [@listing.product_presentation_id, presentation_id].sort, histories.map { |history| history.fetch("product_presentation_id") }.uniq.sort
+    assert_equal [ @listing.product_presentation_id, presentation_id ].sort, histories.map { |history| history.fetch("product_presentation_id") }.uniq.sort
     delete "/products/#{@product.id}/presentations/#{presentation_id}", headers: @admin_headers, as: :json
     assert_response :conflict
     post "/products/#{@product.id}/provider_listings", params: { listing: { provider_id: @provider.id, ssn: @listing.ssn, product_presentation_id: presentation_id } }, headers: @admin_headers, as: :json
@@ -96,14 +96,14 @@ class ProductEnrichmentTest < ActionDispatch::IntegrationTest
       year: 6.months.ago,
       older: 2.years.ago
     }.to_h do |name, created_at|
-      [name, PriceHistory.create!(
+      [ name, PriceHistory.create!(
         product: @product,
         provider: @provider,
         providers_product: @listing,
         price: 10,
         currency: "EUR",
         created_at: created_at
-      ).id]
+      ).id ]
     end
     old_listing = @product.providers_products.create!(
       provider: @provider,
@@ -120,12 +120,12 @@ class ProductEnrichmentTest < ActionDispatch::IntegrationTest
     )
 
     {
-      nil => [:recent, :month],
-      "15_days" => [:recent, :month],
-      "1_month" => [:month, :quarter],
-      "3_months" => [:quarter, :year],
-      "1_year" => [:year, :older],
-      "all" => [:older, nil]
+      nil => [ :recent, :month ],
+      "15_days" => [ :recent, :month ],
+      "1_month" => [ :month, :quarter ],
+      "3_months" => [ :quarter, :year ],
+      "1_year" => [ :year, :older ],
+      "all" => [ :older, nil ]
     }.each do |period, (included, excluded)|
       params = period ? { period: period } : {}
       get "/products/#{@product.id}/price_history", params: params, headers: @user_headers

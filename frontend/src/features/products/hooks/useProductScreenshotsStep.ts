@@ -26,7 +26,7 @@ const VERIFICATION_MAX_POLLS = 180
 
 function wait(milliseconds: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
-    let timeoutId: number | undefined
+    const timeoutId: { current?: number } = {}
     const cleanup = () => {
       signal.removeEventListener('abort', abort)
     }
@@ -35,8 +35,8 @@ function wait(milliseconds: number, signal: AbortSignal) {
       resolve()
     }
     const abort = () => {
-      if (timeoutId !== undefined) {
-        window.clearTimeout(timeoutId)
+      if (timeoutId.current !== undefined) {
+        window.clearTimeout(timeoutId.current)
       }
       cleanup()
       reject(new DOMException('Verification polling was cancelled', 'AbortError'))
@@ -48,7 +48,7 @@ function wait(milliseconds: number, signal: AbortSignal) {
     }
 
     signal.addEventListener('abort', abort, { once: true })
-    timeoutId = window.setTimeout(resolveTimeout, milliseconds)
+    timeoutId.current = window.setTimeout(resolveTimeout, milliseconds)
   })
 }
 
@@ -121,7 +121,7 @@ export function useProductScreenshotsStep({
       }
 
       // Check if error is specific (duplicate SSN, etc)
-      const errorResponse = (err as any)?.response?.data
+      const errorResponse = (err as { response?: { data?: { data?: unknown; error?: string } } })?.response?.data
       
       if (errorResponse?.data && Array.isArray(errorResponse.data)) {
         // API returned specific errors for items, show them

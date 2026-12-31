@@ -13,7 +13,7 @@ class ProductVerificationService
 
         provider_id = normalize_provider_id(item["provider_id"] || item[:provider_id])
         ssn = (item["ssn"] || item[:ssn]).to_s.strip
-        [provider_id, ssn] if provider_id.present? && ssn.present?
+        [ provider_id, ssn ] if provider_id.present? && ssn.present?
       end
 
       if pairs.length != pairs.uniq.length
@@ -88,7 +88,7 @@ class ProductVerificationService
 
             existing_entry = ProvidersProduct.joins(:product)
               .where(provider_id: provider_id, ssn: ssn)
-              .select('products.name')
+              .select("products.name")
               .first
 
             if existing_entry.present?

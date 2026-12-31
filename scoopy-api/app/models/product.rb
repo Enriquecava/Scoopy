@@ -16,7 +16,7 @@ class Product < ApplicationRecord
     presentation = product_presentations.find_by(unit_id: nil, unit_measure_id: nil)
     return presentation if presentation
 
-    ProductPresentation.insert_all([{ product_id: id }], unique_by: :index_presentations_on_unknown_quantity)
+    ProductPresentation.insert_all([ { product_id: id } ], unique_by: :index_presentations_on_unknown_quantity)
     product_presentations.find_by!(unit_id: nil, unit_measure_id: nil)
   end
 

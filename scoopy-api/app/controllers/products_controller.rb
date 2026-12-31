@@ -113,7 +113,7 @@ class ProductsController < ApplicationController
     end
 
     name = name.strip
-    
+
     if name.blank?
       render json: { error: "name cannot be blank" }, status: :bad_request
       return
@@ -128,7 +128,7 @@ class ProductsController < ApplicationController
       render json: { error: "name must not exceed 255 characters" }, status: :bad_request
       return
     end
-    
+
     unless provider_products.is_a?(Array)
       render json: { error: "provider_products must be an array" }, status: :bad_request
       return
@@ -148,7 +148,7 @@ class ProductsController < ApplicationController
       ssn = pp_data[:ssn] || pp_data["ssn"]
 
       unless provider_id_value && ssn
-        render json: { 
+        render json: {
           error: "provider_id and ssn are required for each provider_product",
           invalid_index: index
         }, status: :bad_request
@@ -186,7 +186,7 @@ class ProductsController < ApplicationController
       { provider_id: provider_id, ssn: ssn.strip }
     end
 
-    if normalized_provider_products.map { |item| [item[:provider_id], item[:ssn]] }.uniq.length != normalized_provider_products.length
+    if normalized_provider_products.map { |item| [ item[:provider_id], item[:ssn] ] }.uniq.length != normalized_provider_products.length
       render json: { error: "duplicate provider_id and ssn pairs are not allowed" }, status: :bad_request
       return
     end
@@ -257,7 +257,7 @@ class ProductsController < ApplicationController
     render json: ProductPayload.detail(@product), status: :created, location: @product
   end
 
-  #PATCH/PUT /products/1
+  # PATCH/PUT /products/1
   def update
     product_params = update_product_params
     providers_products_attributes = product_params.delete(:providers_products_attributes)
@@ -289,7 +289,7 @@ class ProductsController < ApplicationController
             payload: { error: "ssn cannot be blank" }
           ) if normalized_ssn.blank?
 
-          candidate_pairs << [provider_id, normalized_ssn]
+          candidate_pairs << [ provider_id, normalized_ssn ]
           existing = duplicate_provider_product(provider_id, normalized_ssn, excluding_id: providers_product.id)
           raise_duplicate_provider_product(existing) if existing
 
@@ -312,7 +312,7 @@ class ProductsController < ApplicationController
 
     render_duplicate_provider_product(conflict)
   rescue ActiveRecord::RecordInvalid => e
-    render json: { errors: [{ error: "validation_failed", details: e.record.errors.full_messages }] }, status: :unprocessable_content
+    render json: { errors: [ { error: "validation_failed", details: e.record.errors.full_messages } ] }, status: :unprocessable_content
   rescue ActiveRecord::RecordNotDestroyed
     render json: { error: "in_use" }, status: :conflict
   end
@@ -339,8 +339,8 @@ class ProductsController < ApplicationController
     history_scope = @product.price_histories
     history_scope = history_scope.where(created_at: period_start..) if period_start
     history_fields = {
-      only: [:id, :price, :currency, :created_at, :provider_id, :providers_product_id, :product_presentation_id],
-      methods: [:provider_name]
+      only: [ :id, :price, :currency, :created_at, :provider_id, :providers_product_id, :product_presentation_id ],
+      methods: [ :provider_name ]
     }
     histories = history_scope.includes(:provider).order(created_at: :desc).as_json(**history_fields)
     latest_prices = @product.price_histories
@@ -367,7 +367,7 @@ class ProductsController < ApplicationController
       .map do |incident|
         incident.as_json(
           only: %i[id product_id provider_id providers_product_id product_presentation_id status created_at],
-          methods: [:provider_name]
+          methods: [ :provider_name ]
         )
       end
 
@@ -481,7 +481,7 @@ class ProductsController < ApplicationController
       if conflict
         raise_duplicate_provider_product(conflict)
       else
-        render json: { errors: [{ error: "provider_product_conflict" }] }, status: :unprocessable_content
+        render json: { errors: [ { error: "provider_product_conflict" } ] }, status: :unprocessable_content
       end
     rescue ProductCreationError => e
       render json: e.payload, status: e.status
@@ -495,14 +495,14 @@ class ProductsController < ApplicationController
     def post_product_params
       params.require(:product).permit(
         :name,
-        providers_products_attributes: [:ssn, :provider_id]
+        providers_products_attributes: [ :ssn, :provider_id ]
       )
     end
 
     def update_product_params
       params.require(:product).permit(
         :name, :brand_id, :category_id,
-        providers_products_attributes: [:id, :ssn, :provider_id, :_destroy]
+        providers_products_attributes: [ :id, :ssn, :provider_id, :_destroy ]
       )
     end
 end

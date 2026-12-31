@@ -15,8 +15,8 @@ class ProductPayload
 
   def self.detail(product)
     ActiveRecord::Associations::Preloader.new(
-      records: [product],
-      associations: [:brand, :category, { providers_products: :provider }, { product_presentations: [:unit, :unit_measure] }]
+      records: [ product ],
+      associations: [ :brand, :category, { providers_products: :provider }, { product_presentations: [ :unit, :unit_measure ] } ]
     ).call
     listings = product.providers_products.map { |listing| listing_payload(listing) }
     listings_by_presentation = listings.group_by { |listing| listing[:product_presentation_id] }

@@ -7,7 +7,6 @@ class CreatePriceHistories < ActiveRecord::Migration[8.1]
       t.string :currency, null: false, limit: 3
 
       t.timestamps
-
     end
   end
 end

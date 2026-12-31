@@ -34,8 +34,8 @@ class AddProductPresentations < ActiveRecord::Migration[8.1]
       t.timestamps
       t.check_constraint "(unit_id IS NULL) = (unit_measure_id IS NULL)", name: "presentations_quantity_pair"
     end
-    add_index :product_presentations, [:id, :product_id], unique: true
-    add_index :product_presentations, [:product_id, :unit_id, :unit_measure_id],
+    add_index :product_presentations, [ :id, :product_id ], unique: true
+    add_index :product_presentations, [ :product_id, :unit_id, :unit_measure_id ],
       unique: true, where: "unit_id IS NOT NULL", name: "index_presentations_on_product_and_quantity"
     add_index :product_presentations, :product_id, unique: true, where: "unit_id IS NULL",
       name: "index_presentations_on_unknown_quantity"
@@ -56,14 +56,14 @@ class AddProductPresentations < ActiveRecord::Migration[8.1]
       WHERE presentations.product_id = pp.product_id
     SQL
     change_column_null :providers_products, :product_presentation_id, false
-    add_index :providers_products, [:id, :product_id, :provider_id, :product_presentation_id],
+    add_index :providers_products, [ :id, :product_id, :provider_id, :product_presentation_id ],
       unique: true, name: "index_provider_listings_on_full_context"
     execute <<~SQL
       ALTER TABLE providers_products ADD CONSTRAINT providers_products_presentation_product_fk
       FOREIGN KEY (product_presentation_id, product_id) REFERENCES product_presentations (id, product_id)
     SQL
 
-    [:price_histories, :scraper_incidents].each do |table|
+    [ :price_histories, :scraper_incidents ].each do |table|
       add_reference table, :providers_product, foreign_key: true
       add_reference table, :product_presentation, foreign_key: true
       execute <<~SQL
@@ -84,15 +84,15 @@ class AddProductPresentations < ActiveRecord::Migration[8.1]
         FOREIGN KEY (product_presentation_id, product_id) REFERENCES product_presentations (id, product_id)
       SQL
       add_foreign_key table, :providers_products,
-        column: [:providers_product_id, :product_id, :provider_id, :product_presentation_id],
-        primary_key: [:id, :product_id, :provider_id, :product_presentation_id],
+        column: [ :providers_product_id, :product_id, :provider_id, :product_presentation_id ],
+        primary_key: [ :id, :product_id, :provider_id, :product_presentation_id ],
         name: "#{table}_listing_context_fk", deferrable: :deferred
     end
     remove_index :scraper_incidents, name: "index_scraper_incidents_on_open_provider_and_product"
     add_index :scraper_incidents, :providers_product_id, unique: true,
       where: "status = 'open' AND providers_product_id IS NOT NULL",
       name: "index_scraper_incidents_on_open_listing"
-    add_index :scraper_incidents, [:provider_id, :product_presentation_id], unique: true,
+    add_index :scraper_incidents, [ :provider_id, :product_presentation_id ], unique: true,
       where: "status = 'open' AND providers_product_id IS NULL",
       name: "index_scraper_incidents_on_open_legacy"
   end

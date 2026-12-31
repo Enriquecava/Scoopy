@@ -35,7 +35,7 @@ class DashboardControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     drops = response.parsed_body.fetch("price_drops")
-    assert_equal [dropped_product.id], drops.map { |drop| drop.fetch("product_id") }
+    assert_equal [ dropped_product.id ], drops.map { |drop| drop.fetch("product_id") }
 
     drop = drops.first
     assert_equal dropped_product.name, drop.fetch("product_name")
