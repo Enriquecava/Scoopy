@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Pencil, Plus, Save, Tag, Trash2, TrendingUp, X } from 'lucide-react'
+import { ArrowLeft, Pencil, Plus, Save, Trash2, TrendingUp, X } from 'lucide-react'
 import { apiClient } from '../../../shared/api/client'
 import { useAuth } from '../../../app/providers/AuthProvider'
 import { useTranslation } from '../../../shared/i18n'
@@ -36,7 +36,6 @@ type ProductDetail = {
 }
 
 type CatalogOption = { id: number; name: string }
-type DetailTab = 'offers' | 'history'
 
 function ProductImage({ src, alt, className }: { src?: string | null; alt: string; className: string }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
@@ -254,6 +253,43 @@ type ChartPoint = {
 
 type HistoryPeriod = '15_days' | '1_month' | '3_months' | '1_year' | 'all'
 
+export function PriceHistoryRangeFilters({
+  selectedPeriod,
+  onSelect,
+}: {
+  selectedPeriod: HistoryPeriod
+  onSelect: (period: HistoryPeriod) => void
+}) {
+  const { t } = useTranslation()
+  const periods = [
+    ['15_days', t('products.detail.periods.15Days')],
+    ['1_month', t('products.detail.periods.oneMonth')],
+    ['3_months', t('products.detail.periods.threeMonths')],
+    ['1_year', t('products.detail.periods.oneYear')],
+    ['all', t('products.detail.periods.all')],
+  ] as const
+
+  return (
+    <div role="group" aria-label={t('products.detail.historyPeriod')} className="flex w-full flex-nowrap gap-1.5 overflow-x-auto pb-1 xl:w-auto xl:shrink-0">
+      {periods.map(([period, label]) => (
+        <button
+          key={period}
+          type="button"
+          aria-pressed={selectedPeriod === period}
+          onClick={() => onSelect(period)}
+          className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+            selectedPeriod === period
+              ? 'border-cyan-400 bg-cyan-400 text-slate-950'
+              : 'border-cyan-400/50 bg-transparent text-slate-200 hover:bg-cyan-400/10'
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 type PriceHistoryResult = {
   productId: string
   period: HistoryPeriod
@@ -278,10 +314,10 @@ function providerProductKey(provider: ProviderProduct, index = 0) {
   return String(provider.id ?? index)
 }
 
-const CHART_WIDTH = 620
+const CHART_WIDTH = 700
 const CHART_HEIGHT = 220
-const CHART_LEFT = 44
-const CHART_RIGHT = 596
+const CHART_LEFT = 88
+const CHART_RIGHT = 680
 const CHART_TOP = 24
 const CHART_BOTTOM = 196
 
@@ -370,8 +406,13 @@ function formatCurrencySymbol(locale: string, currency = 'EUR') {
     .find((part) => part.type === 'currency')?.value ?? currency
 }
 
-function formatAxisNumber(value: number, locale: string) {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(value)
+export function formatAxisCurrency(value: number, locale: string, currency = 'EUR') {
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  }).format(value)
 }
 
 function formatNormalizedCurrency(value: number, locale: string, currency = 'EUR') {
@@ -411,7 +452,6 @@ export function ProductDetailPage() {
   const [editCategoryId, setEditCategoryId] = useState('')
   const [brands, setBrands] = useState<CatalogOption[]>([])
   const [categories, setCategories] = useState<CatalogOption[]>([])
-  const [activeDetailTab, setActiveDetailTab] = useState<DetailTab>('offers')
   const [actionMessage, setActionMessage] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
@@ -447,7 +487,6 @@ export function ProductDetailPage() {
         setEditProviders(productPayload.providers_products ?? [])
         setEditBrandId(String(productPayload.brand?.id ?? ''))
         setEditCategoryId(String(productPayload.category?.id ?? ''))
-        setActiveDetailTab('offers')
         try {
           const incidentsResponse = await apiClient.get(`/products/${id}/incidents`)
           setScraperIncidents(Array.isArray(incidentsResponse.data) ? incidentsResponse.data : [])
@@ -581,18 +620,6 @@ export function ProductDetailPage() {
     () => priceHistoryForPresentation(allPriceHistory, selectedPresentation),
     [allPriceHistory, selectedPresentation],
   )
-
-  const lastFetchedAt = useMemo(() => {
-    if (priceHistory.length === 0) {
-      return null
-    }
-
-    const latestEntry = [...priceHistory].sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    )[0]
-
-    return latestEntry ? formatDate(latestEntry.created_at, locale) : null
-  }, [locale, priceHistory])
 
   const latestPriceByProvider = useMemo(
     () => latestPricesByListingPresentation(latestPrices),
@@ -774,7 +801,7 @@ export function ProductDetailPage() {
     const ratio = index / 4
     const value = yDomain.max - ratio * valueRange
     const y = CHART_TOP + ratio * (CHART_BOTTOM - CHART_TOP)
-    const label = formatAxisNumber(value, locale)
+    const label = formatAxisCurrency(value, locale, chartPoints[0]?.currency || 'EUR')
 
     return { label, y }
   })
@@ -873,27 +900,6 @@ export function ProductDetailPage() {
           {actionMessage ? <p className="rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-300">{actionMessage}</p> : null}
           {actionError ? <p className="rounded-xl bg-rose-500/10 p-3 text-sm text-rose-300">{actionError}</p> : null}
 
-          <div role="tablist" aria-label={t('products.detail.productSections')} className="flex gap-2 overflow-x-auto border-b border-white/10">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeDetailTab === 'offers'}
-              onClick={() => setActiveDetailTab('offers')}
-              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${activeDetailTab === 'offers' ? 'border-cyan-400 text-cyan-300' : 'border-transparent text-slate-300 hover:text-white'}`}
-            >
-              <Tag className="h-5 w-5" />{t('products.detail.offersAndPrices')}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeDetailTab === 'history'}
-              onClick={() => setActiveDetailTab('history')}
-              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${activeDetailTab === 'history' ? 'border-cyan-400 text-cyan-300' : 'border-transparent text-slate-300 hover:text-white'}`}
-            >
-              <TrendingUp className="h-5 w-5" />{t('products.detail.priceHistory')}
-            </button>
-          </div>
-
           {previousIncidents.length > 0 ? (
             <section className="scoopy-panel p-4 text-sm text-rose-300">
               <p>{t('products.enrichment.previousIncidents')}</p>
@@ -903,7 +909,7 @@ export function ProductDetailPage() {
             </section>
           ) : null}
 
-          {activeDetailTab === 'offers' ? <section className="scoopy-panel p-4 sm:p-6">
+          <section className="scoopy-panel p-4 sm:p-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <h2 className="text-2xl font-semibold">{t('products.detail.offersByProvider')}</h2>
@@ -1053,41 +1059,23 @@ export function ProductDetailPage() {
                 />
               </details>
             ) : null}
-          </section> : null}
+          </section>
 
-          {activeDetailTab === 'history' ? <section className="scoopy-panel p-4 sm:p-6">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="h-5 w-5 text-cyan-400" />
-              <h2 className="text-2xl font-semibold">{t('products.detail.priceHistory')}</h2>
-            </div>
-            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <span className="text-sm text-slate-400">{t('products.detail.historyPeriod')}</span>
-              <div role="group" aria-label={t('products.detail.historyPeriod')} className="flex flex-wrap gap-1.5">
-                {([
-                  ['15_days', t('products.detail.periods.15Days')],
-                  ['1_month', t('products.detail.periods.oneMonth')],
-                  ['3_months', t('products.detail.periods.threeMonths')],
-                  ['1_year', t('products.detail.periods.oneYear')],
-                  ['all', t('products.detail.periods.all')],
-                ] as const).map(([period, label]) => (
-                  <button
-                    key={period}
-                    type="button"
-                    aria-pressed={historyPeriod === period}
-                    onClick={() => {
-                      setActivePoint(null)
-                      setHistoryPeriod(period)
-                    }}
-                    className={`rounded-full border px-3 py-2 text-xs font-medium transition ${
-                      historyPeriod === period
-                        ? 'border-cyan-400 bg-cyan-400 text-slate-950'
-                        : 'border-cyan-400/50 bg-transparent text-slate-200 hover:bg-cyan-400/10'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
+          <section className="scoopy-panel p-4 sm:p-6">
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+              <div className="min-w-0 shrink-0">
+                <div className="flex items-center gap-2">
+                  <TrendingUp className="h-5 w-5 text-cyan-400" />
+                  <h2 className="text-2xl font-semibold">{t('products.detail.priceHistory')}</h2>
+                </div>
               </div>
+              <PriceHistoryRangeFilters
+                selectedPeriod={historyPeriod}
+                onSelect={(period) => {
+                  setActivePoint(null)
+                  setHistoryPeriod(period)
+                }}
+              />
             </div>
 
             {historyLoading ? (
@@ -1095,21 +1083,10 @@ export function ProductDetailPage() {
             ) : historyError ? (
               <p className="mt-4 text-sm text-rose-300">{t('products.detail.historyLoadError')}</p>
             ) : chartPoints.length > 0 ? (
-              <div className="mt-6 rounded-2xl border border-white/10 bg-slate-950/35 p-4 sm:p-5">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-900/60 px-4 py-3 text-sm text-slate-300">
-                  <div>
-                    <span className="font-medium text-slate-100">{t('products.detail.groupedPriceMovement')}</span>
-                    <p className="mt-1 text-xs text-slate-400">{t('products.detail.groupedPriceMovementHint')}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-slate-100">{t('products.detail.lastUpdated')}: {lastFetchedAt ?? '—'}</p>
-                    <p className="text-xs text-slate-400">{t('products.detail.refreshInfo')}</p>
-                  </div>
-                </div>
-
+              <div className="mt-5 rounded-2xl border border-white/10 bg-slate-950/25 p-2 sm:p-4">
                 <div className="relative">
                   <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 px-2 pt-3 pb-1 shadow-inner shadow-slate-200/50 sm:px-4">
-                    <svg viewBox="0 0 620 220" preserveAspectRatio="none" className="h-64 w-full">
+                    <svg role="img" aria-label={t('products.detail.priceHistory')} viewBox="0 0 700 220" preserveAspectRatio="none" className="h-[280px] w-full sm:h-[340px]">
                       <defs>
                         <linearGradient id="price-history-area-gradient" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.18" />
@@ -1130,29 +1107,32 @@ export function ProductDetailPage() {
                     ))}
 
                     {yAxisTicks.map((tick, index) => (
-                      <text
-                        key={`y-axis-tick-${index}`}
-                        x={CHART_LEFT - 8}
-                        y={tick.y + 4}
-                        fill="#64748b"
-                        fontSize="9"
-                        textAnchor="end"
-                      >
-                        {tick.label}
-                      </text>
+                      <g key={`y-axis-tick-${index}`}>
+                        <line x1={CHART_LEFT} y1={tick.y} x2={CHART_RIGHT} y2={tick.y} stroke="#cbd5e1" strokeWidth="1" />
+                        <text
+                          x={CHART_LEFT - 8}
+                          y={tick.y + 4}
+                          fill="#475569"
+                          fontSize="9"
+                          textAnchor="end"
+                        >
+                          {tick.label}
+                        </text>
+                      </g>
                     ))}
 
                     <path d={chartAreaPath} fill="url(#price-history-area-gradient)" />
                     <path
                       d={chartPath}
                       fill="none"
-                      stroke="#0891b2"
-                      strokeWidth="2.75"
+                      stroke="#06b6d4"
+                      strokeWidth="3"
                       strokeLinejoin="miter"
                     />
 
                     {chartPoints.map((point) => (
                       <g key={`${point.date}-${point.provider}-${point.x}`}>
+                        <circle cx={point.x} cy={point.y} r="3.5" fill="#ecfeff" stroke="#0891b2" strokeWidth="2" />
                         <circle
                           cx={point.x}
                           cy={point.y}
@@ -1217,14 +1197,13 @@ export function ProductDetailPage() {
                     {chartAxisLegend}
                   </span>
                 </div>
-                <p className="mt-3 text-xs text-slate-500">{t('products.detail.hoverHint')}</p>
               </div>
             ) : (
               <p className="mt-6 rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
                 {t('products.detail.noHistory')}
               </p>
             )}
-          </section> : null}
+          </section>
         </>
       ) : null}
     </div>
