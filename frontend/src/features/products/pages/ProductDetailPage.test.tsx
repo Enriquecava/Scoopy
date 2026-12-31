@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { InlinePresentationEditor, ProductAdminActions, PresentationAdminControls } from './ProductDetailPage'
 import { ProductEnrichment } from '../components/ProductEnrichment'
+import { ProviderOfferCard } from '../components/ProviderOfferCard'
 
 vi.mock('../../../shared/i18n', () => ({
   useTranslation: () => ({ t: (key: string) => key, locale: 'es' }),
@@ -114,5 +115,55 @@ describe('Product detail admin presentation controls', () => {
     expect(markup).not.toContain('products.enrichment.presentationEditHint')
     expect(markup).not.toContain('products.enrichment.reassignmentHint')
     expect(markup).toContain('products.enrichment.addListing')
+  })
+})
+
+describe('ProviderOfferCard', () => {
+  it('renders provider identity, format, both prices, status and best price styling', () => {
+    const markup = renderToStaticMarkup(
+      <ProviderOfferCard
+        providerName="Amazon"
+        ssn="ASIN-1"
+        presentationControl={<span>1 L</span>}
+        packagePrice="18,99 €"
+        normalizedPrice="18,99 €/L"
+        active
+        isBestPrice
+        incidentSince={null}
+        priceDate="hoy"
+      />,
+    )
+
+    expect(markup).toContain('Amazon')
+    expect(markup).toContain('/providers/amazon.svg')
+    expect(markup).toContain('ASIN-1')
+    expect(markup).toContain('1 L')
+    expect(markup).toContain('18,99 €')
+    expect(markup).toContain('18,99 €/L')
+    expect(markup).toContain('products.detail.active')
+    expect(markup).toContain('products.detail.bestPrice')
+    expect(markup).toContain('scoopy-best-price-card')
+  })
+
+  it('shows inactive status and omits the best price badge for a non-winning offer', () => {
+    const markup = renderToStaticMarkup(
+      <ProviderOfferCard
+        providerName="Proveedor desconocido"
+        ssn={null}
+        presentationControl={<span>Formato</span>}
+        packagePrice="Sin precios registrados"
+        normalizedPrice={null}
+        active={false}
+        isBestPrice={false}
+        incidentSince="ayer"
+        priceDate={null}
+      />,
+    )
+
+    expect(markup).toContain('Proveedor desconocido')
+    expect(markup).toContain('products.detail.inactive')
+    expect(markup).toContain('products.detail.incidentSince')
+    expect(markup).not.toContain('products.detail.bestPrice')
+    expect(markup).not.toContain('scoopy-best-price-card')
   })
 })
