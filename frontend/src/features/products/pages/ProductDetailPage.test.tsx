@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { InlinePresentationEditor, ProductAdminActions, PresentationAdminControls } from './ProductDetailPage'
+import { formatAxisCurrency, InlinePresentationEditor, PriceHistoryRangeFilters, ProductAdminActions, PresentationAdminControls } from './ProductDetailPage'
 import { ProductEnrichment } from '../components/ProductEnrichment'
 import { ProviderOfferCard } from '../components/ProviderOfferCard'
 
@@ -165,5 +165,25 @@ describe('ProviderOfferCard', () => {
     expect(markup).toContain('products.detail.incidentSince')
     expect(markup).not.toContain('products.detail.bestPrice')
     expect(markup).not.toContain('scoopy-best-price-card')
+  })
+})
+
+describe('price history controls and axis formatting', () => {
+  it('renders all five ranges and marks the selected range', () => {
+    const markup = renderToStaticMarkup(
+      <PriceHistoryRangeFilters selectedPeriod="1_month" onSelect={vi.fn()} />,
+    )
+
+    expect(markup).toContain('products.detail.periods.15Days')
+    expect(markup).toContain('products.detail.periods.oneMonth')
+    expect(markup).toContain('products.detail.periods.threeMonths')
+    expect(markup).toContain('products.detail.periods.oneYear')
+    expect(markup).toContain('products.detail.periods.all')
+    expect(markup).toContain('aria-pressed="true"')
+  })
+
+  it('formats vertical-axis values with the selected currency and locale', () => {
+    expect(formatAxisCurrency(24, 'es-ES', 'EUR')).toContain('24,00')
+    expect(formatAxisCurrency(24, 'es-ES', 'EUR')).toContain('€')
   })
 })
