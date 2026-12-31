@@ -437,6 +437,11 @@ input {
   background: rgba(8, 17, 30, 0.7);
 }
 
+.scoopy-best-price-card {
+  border: 2px solid #22d3ee;
+  box-shadow: 0 0 22px rgba(34, 211, 238, 0.1);
+}
+
 .scoopy-field {
   border: 1px solid rgba(215, 230, 255, 0.13);
   border-radius: 11px;

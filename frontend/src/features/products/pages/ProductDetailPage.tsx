@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, PackageOpen, Pencil, Plus, Save, Tag, Trash2, TrendingUp, X } from 'lucide-react'
+import { ArrowLeft, Pencil, Plus, Save, Tag, Trash2, TrendingUp, X } from 'lucide-react'
 import { apiClient } from '../../../shared/api/client'
 import { useAuth } from '../../../app/providers/AuthProvider'
 import { useTranslation } from '../../../shared/i18n'
 import { ProductEnrichment } from '../components/ProductEnrichment'
+import { ProviderOfferCard } from '../components/ProviderOfferCard'
 import {
   latestPricesByListingPresentation,
   listingPresentationPriceKey,
@@ -13,8 +14,8 @@ import {
   priceHistoryForPresentation,
 } from '../utils/priceNormalization'
 import { downsamplePriceHistory, minimumPricePerWindow } from '../utils/downsamplePriceHistory'
-import { providerLogoClass, providerLogoFile } from '../utils/providerLogo'
 import { persistListingPresentation, persistProductPresentation, productDetailUpdatePayload } from '../utils/productDetailEditing'
+import { bestPriceOfferIds as calculateBestPriceOfferIds, presentationsWithOffers } from '../utils/offerCardLogic'
 
 type ProviderProduct = {
   id: number
@@ -597,6 +598,43 @@ export function ProductDetailPage() {
     () => latestPricesByListingPresentation(latestPrices),
     [latestPrices],
   )
+  const availablePresentations = useMemo(
+    () => presentationsWithOffers(product?.presentations ?? [], product?.providers_products ?? []),
+    [product],
+  )
+  const visibleProviderProducts = useMemo(
+    () => (product?.providers_products ?? []).filter((provider) => (
+      selectedPresentation === null || provider.product_presentation_id === selectedPresentation
+    )),
+    [product, selectedPresentation],
+  )
+  const offerPriceCandidates = useMemo(() => visibleProviderProducts.map((provider) => {
+    const presentation = product?.presentations.find((item) => item.id === provider.product_presentation_id)
+    const latestPrice = latestPriceByProvider.get(
+      listingPresentationPriceKey(provider.id, provider.product_presentation_id),
+    )
+    const packagePrice = latestPrice ? Number.parseFloat(String(latestPrice.price)) : Number.NaN
+    const normalizedPrice = Number.isFinite(packagePrice)
+      ? normalizePackagePrice(packagePrice, presentation)
+      : null
+    const active = !scraperIncidents.some((incident) => (
+      incident.providers_product_id === provider.id &&
+      incident.product_presentation_id === provider.product_presentation_id
+    ))
+
+    return {
+      id: String(provider.id),
+      packagePrice: Number.isFinite(packagePrice) ? packagePrice : null,
+      normalizedPrice,
+      normalizedUnit: presentation?.unit_measure?.normalized_unit ?? null,
+      currency: latestPrice?.currency ?? 'EUR',
+      active,
+    }
+  }), [latestPriceByProvider, product?.presentations, scraperIncidents, visibleProviderProducts])
+  const bestPriceOfferIds = useMemo(
+    () => calculateBestPriceOfferIds(offerPriceCandidates),
+    [offerPriceCandidates],
+  )
 
   const selectedPresentationDetails = product?.presentations.find((presentation) => presentation.id === selectedPresentation)
   const normalizedUnits = new Set(
@@ -907,7 +945,7 @@ export function ProductDetailPage() {
               >
                 {t('products.detail.allOffers', { count: product.providers_products?.length ?? 0 })}
               </button>
-              {product.presentations.map((presentation) => (
+              {availablePresentations.map((presentation) => (
                 <button
                   key={presentation.id}
                   type="button"
@@ -930,7 +968,6 @@ export function ProductDetailPage() {
                 .map((provider, index) => {
                   const providerKey = providerProductKey(provider, index)
                   const providerName = provider.provider_name ?? t('products.detail.provider')
-                  const logo = providerLogoFile(providerName)
                   const presentation = product.presentations.find((item) => item.id === provider.product_presentation_id)
                   const incident = scraperIncidents.find(
                     (item) => item.providers_product_id === provider.id && item.product_presentation_id === provider.product_presentation_id,
@@ -944,70 +981,49 @@ export function ProductDetailPage() {
                     : null
                   const normalizedUnitForListing = presentation?.unit_measure?.normalized_unit
                   const isActive = !incident
+                  const isBestPrice = bestPriceOfferIds.has(String(provider.id))
+                  const ssnEditor = isEditing ? (
+                    <input
+                      aria-label={`${providerName} SSN`}
+                      value={editProviders.find((item, itemIndex) => providerProductKey(item, itemIndex) === providerKey)?.ssn ?? ''}
+                      onChange={(event) => setEditProviders((current) => current.map((item, itemIndex) => providerProductKey(item, itemIndex) === providerKey ? { ...item, ssn: event.target.value } : item))}
+                      className="scoopy-field mt-1 w-full px-2 py-1 text-xs"
+                    />
+                  ) : undefined
+                  const packagePrice = isActive && latestPrice && Number.isFinite(numericPrice)
+                    ? formatCurrency(numericPrice, locale, latestPrice.currency ?? 'EUR')
+                    : t('products.detail.noPrice')
+                  const normalizedPriceText = isActive && latestPrice && normalizedPrice !== null && normalizedUnitForListing
+                    ? `${formatNormalizedCurrency(normalizedPrice, locale, latestPrice.currency ?? 'EUR')}/${normalizedUnitForListing}`
+                    : null
 
                   return (
-                    <article key={providerKey} className="scoopy-inset flex min-h-44 flex-col p-4">
-                      <div className="flex items-center gap-3 border-b border-white/10 pb-3">
-                        <div className="flex h-11 w-16 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-950/30 p-2">
-                          {logo ? <img src={`/providers/${logo}`} alt="" className={providerLogoClass(providerName)} /> : <PackageOpen className="h-5 w-5 text-cyan-300" />}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="truncate text-lg font-semibold text-slate-100">{providerName}</h3>
-                          {isEditing ? (
-                            <input
-                              aria-label={`${providerName} SSN`}
-                              value={editProviders.find((item, itemIndex) => providerProductKey(item, itemIndex) === providerKey)?.ssn ?? ''}
-                              onChange={(event) => setEditProviders((current) => current.map((item, itemIndex) => providerProductKey(item, itemIndex) === providerKey ? { ...item, ssn: event.target.value } : item))}
-                              className="scoopy-field mt-1 w-full px-2 py-1 text-xs"
-                            />
-                          ) : (
-                            <p className="mt-1 truncate text-xs text-slate-400">SSN: {provider.ssn ?? 'N/A'}</p>
-                          )}
-                        </div>
-                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${isActive ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'}`}>
-                          {isActive ? t('products.detail.active') : t('products.detail.inactive')}
-                        </span>
-                      </div>
-                      <div className="flex flex-1 flex-col justify-between gap-4 pt-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="text-xs text-slate-500">{t('products.detail.presentation')}</p>
-                            <PresentationAdminControls
-                              role={role}
-                              providerName={providerName}
-                              currentPresentation={presentation}
-                              presentations={product.presentations}
-                              editing={editingPresentationListingId === provider.id}
-                              onReassign={(presentationId) => void reassignListingPresentation(provider, presentationId)}
-                              onEdit={() => {
-                                setIsAddingPresentation(false)
-                                setEditingPresentationListingId((current) => current === provider.id ? null : provider.id)
-                              }}
-                            />
-                          </div>
-                          <div className="text-right">
-                            <p className="text-xs text-slate-500">{t('products.detail.packagePrice')}</p>
-                            <p className="mt-1 text-xl font-bold text-slate-50">
-                              {isActive && latestPrice && Number.isFinite(numericPrice)
-                                ? formatCurrency(numericPrice, locale, latestPrice.currency ?? 'EUR')
-                                : t('products.detail.noPrice')}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-end justify-between gap-3 border-t border-white/10 pt-3">
-                          {isActive && latestPrice && normalizedPrice !== null && normalizedUnitForListing ? (
-                            <div>
-                              <p className="text-xs text-slate-500">{t('products.detail.normalizedPrice')}</p>
-                              <p className="mt-1 font-semibold text-cyan-200">{formatNormalizedCurrency(normalizedPrice, locale, latestPrice.currency ?? 'EUR')}/{normalizedUnitForListing}</p>
-                            </div>
-                          ) : <span className="text-xs text-slate-500">{t('products.detail.normalizationNotice')}</span>}
-                          {incident ? (
-                            <p className="text-right text-xs text-rose-300">{t('products.detail.incidentSince')}: {formatDate(incident.created_at, locale)}</p>
-                          ) : latestPrice ? (
-                            <p className="text-right text-xs text-slate-500">{formatDate(latestPrice.created_at, locale)}</p>
-                          ) : null}
-                        </div>
-                      </div>
+                    <ProviderOfferCard
+                      key={providerKey}
+                      providerName={providerName}
+                      ssn={provider.ssn}
+                      ssnEditor={ssnEditor}
+                      presentationControl={(
+                        <PresentationAdminControls
+                          role={role}
+                          providerName={providerName}
+                          currentPresentation={presentation}
+                          presentations={product.presentations}
+                          editing={editingPresentationListingId === provider.id}
+                          onReassign={(presentationId) => void reassignListingPresentation(provider, presentationId)}
+                          onEdit={() => {
+                            setIsAddingPresentation(false)
+                            setEditingPresentationListingId((current) => current === provider.id ? null : provider.id)
+                          }}
+                        />
+                      )}
+                      packagePrice={packagePrice}
+                      normalizedPrice={normalizedPriceText}
+                      active={isActive}
+                      isBestPrice={isBestPrice}
+                      incidentSince={incident ? formatDate(incident.created_at, locale) : null}
+                      priceDate={!incident && latestPrice ? formatDate(latestPrice.created_at, locale) : null}
+                      >
                       {role === 'admin' && editingPresentationListingId === provider.id && presentation ? (
                         <InlinePresentationEditor
                           productId={product.id}
@@ -1016,13 +1032,11 @@ export function ProductDetailPage() {
                           onSaved={() => window.location.reload()}
                         />
                       ) : null}
-                    </article>
+                    </ProviderOfferCard>
                   )
                 })}
             </div>
-            {(product.providers_products ?? []).filter((provider) =>
-              selectedPresentation === null || provider.product_presentation_id === selectedPresentation,
-            ).length === 0 ? (
+            {visibleProviderProducts.length === 0 ? (
               <p className="mt-4 rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
                 {t('products.detail.noProviders')}
               </p>

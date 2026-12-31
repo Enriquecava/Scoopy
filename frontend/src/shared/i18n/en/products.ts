@@ -227,6 +227,7 @@ export const products = {
     providers: 'Providers',
     provider: 'Provider',
     offerCount: '{{count}} offers',
+    bestPrice: 'Best price',
     providersComparisonHint: 'Compare package prices and, when configured, their equivalent unit prices.',
     allPresentations: 'All presentations',
     allOffers: 'All · {{count}} offers',
