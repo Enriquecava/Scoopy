@@ -123,17 +123,47 @@ export async function verifyProductExist(
   };
   const deadlineAt = Date.now() + VERIFIER_TIMEOUT_MS;
   try {
-    browser = await withDeadline(
-      chromium.launch({
-        headless: false,
-        args: [
-          '--disable-blink-features=AutomationControlled',
-          '--disable-extensions',
-        ],
-        timeout: remainingMs(deadlineAt),
-      }),
-      deadlineAt,
-    );
+    const launchPromise = chromium.launch({
+      headless: false,
+      args: [
+        '--disable-blink-features=AutomationControlled',
+        '--disable-extensions',
+      ],
+      timeout: remainingMs(deadlineAt),
+    });
+    try {
+      browser = await withDeadline(launchPromise, deadlineAt);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Verification timed out') {
+        void launchPromise.then(
+          (lateBrowser) => lateBrowser.close().catch((closeError) => {
+            logger.error(
+              {
+                event: VERIFIER_LOG_EVENT.VERIFICATION_FAILED,
+                provider_id,
+                ssn,
+                stage: 'late_browser_launch_cleanup',
+                error: normalizeLogError(closeError),
+              },
+              'Could not close verifier browser launched after its deadline',
+            );
+          }),
+          (launchError) => {
+            logger.error(
+              {
+                event: VERIFIER_LOG_EVENT.VERIFICATION_FAILED,
+                provider_id,
+                ssn,
+                stage: 'late_browser_launch',
+                error: normalizeLogError(launchError),
+              },
+              'Verifier browser launch failed after its deadline',
+            );
+          },
+        );
+      }
+      throw error;
+    }
 
     context = await withDeadline(
       browser.newContext({
