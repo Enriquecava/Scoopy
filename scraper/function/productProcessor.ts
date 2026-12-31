@@ -14,6 +14,16 @@ import { captureFailureScreenshots, cleanupExpiredErrorScreenshots } from '../ut
 
 const headless = process.env.PLAYWRIGHTHEADLESS === 'True' ? true : false;
 const MAX_SCRAPER_RETRIES = 3;
+const RETRY_BASE_DELAY_MS = Number(process.env.SCRAPER_RETRY_BASE_DELAY_MS ?? 1000);
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isThrottleOrConnectionFailure(error: unknown): boolean {
+  const message = error instanceof Error ? `${error.name} ${error.message}` : String(error);
+  return /\b(429|503|captcha|rate.?limit|throttl|net::|timeout|connection reset|econn|socket hang up)\b/i.test(message);
+}
 
 const scrapers: Record<number, ScraperFn> = {
   [AMAZON_PROVIDER_ID]: amazonScraper,
@@ -102,6 +112,21 @@ export async function scrapeAndStoreProductPrice(
       if (attempt === MAX_SCRAPER_RETRIES) {
         await openScraperIncident({ provider_id, product_id, providers_product_id, asin, ssn: asin, listing_updated_at });
         throw error;
+      }
+
+      if (isThrottleOrConnectionFailure(error)) {
+        const baseDelay = Number.isFinite(RETRY_BASE_DELAY_MS) && RETRY_BASE_DELAY_MS > 0
+          ? RETRY_BASE_DELAY_MS
+          : 1000;
+        const backoffMs = baseDelay * (2 ** (attempt - 1));
+        const jitterMs = Math.floor(Math.random() * Math.max(1, Math.round(backoffMs * 0.25)));
+        logger.info({
+          event: 'scraper.provider.retry_backoff',
+          provider_id,
+          attempt,
+          retry_in_ms: backoffMs + jitterMs,
+        }, 'Waiting before retrying a throttled or failed connection');
+        await delay(backoffMs + jitterMs);
       }
     }
   }

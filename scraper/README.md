@@ -117,6 +117,27 @@ The provider ID is required if the same SSN exists at more than one provider.
 The batch processor handles each provider listing independently, including
 multiple presentations of the same product at one provider.
 
+## Batch scraper concurrency
+
+The batch chooses its global worker count from the number of listings returned
+by the database query: 1–9 listings use 1 worker, 10–99 use 2, 100–999 use 3,
+and 1,000 or more use 4. `SCRAPER_MAX_WORKERS` caps that value (default `4`),
+and `SCRAPER_MIN_WORKERS` sets its floor (default `1`). Each provider starts
+with at most 2 active products; `SCRAPER_PROVIDER_MAX_WORKERS` changes that
+limit (default `2`). Workers share one Playwright browser and create a separate
+context per product.
+
+Rate limit, CAPTCHA, timeout, and connection failures use up to three scrape
+attempts. Transient failures wait with exponential backoff and jitter; after
+the final failed attempt, new work for that provider waits for
+`SCRAPER_PROVIDER_COOLDOWN_MS` (default `30000`) and that provider's concurrency
+limit is reduced to 1 for the rest of the batch. Other providers keep running.
+`SCRAPER_RETRY_BASE_DELAY_MS` controls the first retry delay (default `1000` ms);
+the next delay doubles, with up to 25% random jitter.
+
+Identify and verify are not changed by these batch settings. Their concurrency
+can be tuned separately when operational metrics are available.
+
 Run the batch processor for all products in the database from `scraper/`:
 ```bash
 npx tsx function/productBatchProcessor.ts
