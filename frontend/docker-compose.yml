@@ -1,20 +1,19 @@
 services:
   frontend:
     platform: linux/amd64
-    build:
-      context: .
-      dockerfile: Dockerfile
-      platforms:
-        - linux/amd64
-      args:
-        VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
-    image: scoopy-frontend
+    image: ghcr.io/${GHCR_OWNER:?Set GHCR_OWNER in the Scoopy .env file}/scoopy-frontend:${IMAGE_TAG:-latest}
     restart: unless-stopped
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     networks:
       tunnel:
         aliases:

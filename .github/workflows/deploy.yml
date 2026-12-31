@@ -1,0 +1,118 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scoopy-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish GHCR images
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+      VITE_API_URL: ${{ vars.VITE_API_URL }}
+    steps:
+      - name: Check out the commit tested by CI
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push all Scoopy images
+        env:
+          GHCR_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          if [ -z "$VITE_API_URL" ]; then
+            echo "Set the VITE_API_URL Actions variable to the public API URL."
+            exit 1
+          fi
+          owner="${GHCR_OWNER,,}"
+          docker buildx build --platform linux/amd64 --push \
+            --tag "ghcr.io/$owner/scoopy-api:$IMAGE_TAG" \
+            --tag "ghcr.io/$owner/scoopy-api:latest" ./scoopy-api
+          docker buildx build --platform linux/amd64 --push \
+            --tag "ghcr.io/$owner/scoopy-scraper:$IMAGE_TAG" \
+            --tag "ghcr.io/$owner/scoopy-scraper:latest" ./scraper
+          docker buildx build --platform linux/amd64 --push \
+            --tag "ghcr.io/$owner/scoopy-egress-proxy:$IMAGE_TAG" \
+            --tag "ghcr.io/$owner/scoopy-egress-proxy:latest" \
+            --file scraper/docker/egress-proxy/Dockerfile ./scraper
+          docker buildx build --platform linux/amd64 --push \
+            --build-arg "VITE_API_URL=$VITE_API_URL" \
+            --tag "ghcr.io/$owner/scoopy-frontend:$IMAGE_TAG" \
+            --tag "ghcr.io/$owner/scoopy-frontend:latest" ./frontend
+
+  deploy:
+    name: Deploy on the Linux server
+    needs: publish
+    runs-on: [self-hosted, linux, x64, scoopy-production]
+    permissions:
+      packages: read
+      contents: read
+    env:
+      IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Deploy locally on the server
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DEPLOY_PATH" || "$DEPLOY_PATH" != /* ]]; then
+            echo "Set the DEPLOY_PATH Actions variable to an absolute server directory."
+            exit 1
+          fi
+          if [[ ! -f "$DEPLOY_PATH/.env" ]]; then
+            echo "The production .env file is missing from DEPLOY_PATH."
+            exit 1
+          fi
+
+          install -d "$DEPLOY_PATH/scoopy-api" "$DEPLOY_PATH/frontend"
+          cp docker-compose.yml "$DEPLOY_PATH/docker-compose.yml"
+          cp scoopy-api/docker-compose.yml "$DEPLOY_PATH/scoopy-api/docker-compose.yml"
+          cp frontend/docker-compose.yml "$DEPLOY_PATH/frontend/docker-compose.yml"
+
+          export GHCR_OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          export IMAGE_TAG
+          cd "$DEPLOY_PATH"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io \
+            --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+
+          # Stop the previous batch worker before the API entrypoint runs DB migrations.
+          docker compose pull
+          docker compose stop scraper
+          docker compose up -d --wait --remove-orphans
+
+          # Remove only unused images older than a week, preserving recent rollback tags.
+          docker image prune --all --force --filter 'until=168h'
