@@ -469,15 +469,26 @@ export function ProductDetailPage() {
       return
     }
 
+    let active = true
+    const controller = new AbortController()
+    setLoading(true)
+    setError(null)
+    setProduct(null)
+    setScraperIncidents([])
+
     if (!id) {
       setError('products.detail.productNotFound')
       setLoading(false)
-      return
+      return () => {
+        active = false
+        controller.abort()
+      }
     }
 
     const loadProductDetail = async () => {
       try {
-        const productResponse = await apiClient.get(`/products/${id}`)
+        const productResponse = await apiClient.get(`/products/${id}`, { signal: controller.signal })
+        if (!active) return
 
         const productPayload = productResponse.data as ProductDetail
 
@@ -488,19 +499,25 @@ export function ProductDetailPage() {
         setEditBrandId(String(productPayload.brand?.id ?? ''))
         setEditCategoryId(String(productPayload.category?.id ?? ''))
         try {
-          const incidentsResponse = await apiClient.get(`/products/${id}/incidents`)
-          setScraperIncidents(Array.isArray(incidentsResponse.data) ? incidentsResponse.data : [])
+          const incidentsResponse = await apiClient.get(`/products/${id}/incidents`, { signal: controller.signal })
+          if (active) {
+            setScraperIncidents(Array.isArray(incidentsResponse.data) ? incidentsResponse.data : [])
+          }
         } catch {
-          setError('products.detail.incidentsLoadError')
+          if (active) setError('products.detail.incidentsLoadError')
         }
       } catch {
-        setError('products.detail.productLoadError')
+        if (active) setError('products.detail.productLoadError')
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
 
     void loadProductDetail()
+    return () => {
+      active = false
+      controller.abort()
+    }
   }, [id, isAuthenticated, navigate])
 
   useEffect(() => {
