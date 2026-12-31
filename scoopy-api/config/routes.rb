@@ -1,6 +1,6 @@
 Rails.application.routes.draw do
   devise_for :users,
-           skip: [:registrations],
+           skip: [ :registrations ],
            defaults: { format: :json },
            controllers: {
              sessions: "users/sessions"

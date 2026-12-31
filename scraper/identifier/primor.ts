@@ -104,6 +104,8 @@ async function waitForMatchingFeed(
   let resolveResult!: (variants: ProductVariant[]) => void;
   let rejectResult!: (error: unknown) => void;
   let settled = false;
+  // The callback assigns the timer after the route is registered.
+  // eslint-disable-next-line prefer-const
   let timeout: NodeJS.Timeout | undefined;
   const result = new Promise<ProductVariant[]>((resolve, reject) => {
     resolveResult = resolve;

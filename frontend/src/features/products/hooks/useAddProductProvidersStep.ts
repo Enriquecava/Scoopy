@@ -34,7 +34,7 @@ export function useAddProductProvidersStep({ active }: { active: boolean }) {
       const response = await apiClient.get('/providers')
       const payload = response.data
       setProviders(Array.isArray(payload?.data) ? payload.data : [])
-    } catch (err) {
+    } catch {
       setProvidersError('products.addProduct.providersLoadError')
     } finally {
       setProvidersLoading(false)
@@ -66,7 +66,10 @@ export function useAddProductProvidersStep({ active }: { active: boolean }) {
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ssn } : row)))
   }, [])
 
-  const availableProvidersForRow = useCallback((_id: string) => providers, [providers])
+  const availableProvidersForRow = useCallback((id: string) => {
+    void id
+    return providers
+  }, [providers])
 
   const isValid = areProviderRowsValid(rows)
 

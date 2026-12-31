@@ -8,8 +8,8 @@ class ScraperIncident < ApplicationRecord
   validate :listing_context_matches
 
   enum :status, {
-    open: 'open',
-    resolved: 'resolved'
+    open: "open",
+    resolved: "resolved"
   }
 
   def provider_name

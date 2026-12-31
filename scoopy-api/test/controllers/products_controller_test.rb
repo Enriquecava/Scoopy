@@ -213,7 +213,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
 
   test "should enqueue verification and return an accepted batch" do
     assert_enqueued_with(job: ProductVerificationItemJob) do
-      post verify_products_url, params: [{ provider_id: 1, ssn: "ABC123" }].to_json, headers: @auth_headers.merge("CONTENT_TYPE" => "application/json")
+      post verify_products_url, params: [ { provider_id: 1, ssn: "ABC123" } ].to_json, headers: @auth_headers.merge("CONTENT_TYPE" => "application/json")
     end
 
     assert_response :accepted
@@ -226,7 +226,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
       ProductVerificationBatch.create!(user: @user, status: :completed, total: 1, success_count: 1)
     end
 
-    post verify_products_url, params: [{ provider_id: 1, ssn: "ABC123" }].to_json, headers: @auth_headers.merge("CONTENT_TYPE" => "application/json")
+    post verify_products_url, params: [ { provider_id: 1, ssn: "ABC123" } ].to_json, headers: @auth_headers.merge("CONTENT_TYPE" => "application/json")
 
     assert_response :too_many_requests
     assert_equal "rate_limited", response.parsed_body["error"]
@@ -239,7 +239,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     end
 
     begin
-      post verify_products_url, params: [{ provider_id: 1, ssn: "ABC123" }].to_json, headers: @auth_headers.merge("CONTENT_TYPE" => "application/json")
+      post verify_products_url, params: [ { provider_id: 1, ssn: "ABC123" } ].to_json, headers: @auth_headers.merge("CONTENT_TYPE" => "application/json")
     ensure
       ProductVerificationItemJob.singleton_class.define_method(:perform_later, original_perform_later)
     end
@@ -300,7 +300,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     assert_difference("Product.count") do
       post products_url, params: {
         name: "New product #{SecureRandom.uuid}",
-        provider_products: [{ provider_id: provider.id, ssn: "NEW-SSN" }]
+        provider_products: [ { provider_id: provider.id, ssn: "NEW-SSN" } ]
       }, headers: @auth_headers, as: :json
     end
 
@@ -311,11 +311,11 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     provider = Provider.create!(name: "New brand provider", url: "https://new-brand.example.com")
     new_brand_name = "Brand to opt in #{SecureRandom.hex(4)}"
 
-    assert_difference(["Product.count", "Brand.count"], 1) do
+    assert_difference([ "Product.count", "Brand.count" ], 1) do
       post products_url, params: {
         name: "Product with opted-in brand",
         brand_name: new_brand_name,
-        provider_products: [{ provider_id: provider.id, ssn: "OPT-IN-SSN" }]
+        provider_products: [ { provider_id: provider.id, ssn: "OPT-IN-SSN" } ]
       }, headers: @auth_headers, as: :json
     end
 
@@ -330,7 +330,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference("Brand.count") do
       post products_url, params: {
         name: "Product without a brand",
-        provider_products: [{ provider_id: provider.id, ssn: "NO-BRAND-SSN" }]
+        provider_products: [ { provider_id: provider.id, ssn: "NO-BRAND-SSN" } ]
       }, headers: @auth_headers, as: :json
     end
 
@@ -347,7 +347,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference("Product.count") do
       post products_url, params: {
         name: "Duplicate product",
-        provider_products: [{ provider_id: provider.id, ssn: "DUPLICATE-SSN" }]
+        provider_products: [ { provider_id: provider.id, ssn: "DUPLICATE-SSN" } ]
       }, headers: @auth_headers, as: :json
     end
 
@@ -364,7 +364,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
 
     post products_url, params: {
       name: "Concurrent product",
-      provider_products: [{ provider_id: provider.id, ssn: "CONCURRENT-SSN" }]
+      provider_products: [ { provider_id: provider.id, ssn: "CONCURRENT-SSN" } ]
     }, headers: @auth_headers, as: :json
 
     assert_response :bad_request
@@ -382,7 +382,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     body = response.parsed_body
-    assert_equal ["Example provider"], body.dig("providers_products").map { |provider_product| provider_product["provider_name"] }
+    assert_equal [ "Example provider" ], body.dig("providers_products").map { |provider_product| provider_product["provider_name"] }
   end
 
   test "should update product" do
@@ -397,7 +397,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference("ProvidersProduct.count") do
       patch product_url(@product), params: {
         product: {
-          providers_products_attributes: [{ provider_id: provider.id, ssn: " UPDATED-SSN " }]
+          providers_products_attributes: [ { provider_id: provider.id, ssn: " UPDATED-SSN " } ]
         }
       }, headers: @admin_auth_headers, as: :json
     end
@@ -414,7 +414,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
 
     patch product_url(@product), params: {
       product: {
-        providers_products_attributes: [{ provider_id: provider.id, ssn: "TAKEN-SSN" }]
+        providers_products_attributes: [ { provider_id: provider.id, ssn: "TAKEN-SSN" } ]
       }
     }, headers: @admin_auth_headers, as: :json
 
@@ -431,7 +431,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
 
     patch product_url(@product), params: {
       product: {
-        providers_products_attributes: [{ provider_id: provider.id, ssn: " TAKEN-SSN " }]
+        providers_products_attributes: [ { provider_id: provider.id, ssn: " TAKEN-SSN " } ]
       }
     }, headers: @admin_auth_headers, as: :json
 
@@ -446,7 +446,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
 
     patch product_url(@product), params: {
       product: {
-        providers_products_attributes: [{ provider_id: provider.id }]
+        providers_products_attributes: [ { provider_id: provider.id } ]
       }
     }, headers: @admin_auth_headers, as: :json
 
@@ -460,7 +460,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
 
     patch product_url(@product), params: {
       product: {
-        providers_products_attributes: [{ provider_id: provider.id, ssn: "   " }]
+        providers_products_attributes: [ { provider_id: provider.id, ssn: "   " } ]
       }
     }, headers: @admin_auth_headers, as: :json
 
@@ -476,7 +476,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     assert_difference("ProvidersProduct.count", -1) do
       patch product_url(@product), params: {
         product: {
-          providers_products_attributes: [{ provider_id: provider.id, _destroy: "true" }]
+          providers_products_attributes: [ { provider_id: provider.id, _destroy: "true" } ]
         }
       }, headers: @admin_auth_headers, as: :json
     end
@@ -492,7 +492,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference("ProvidersProduct.count") do
       patch product_url(@product), params: {
         product: {
-          providers_products_attributes: [{ provider_id: provider.id, _destroy: "false", ssn: "UPDATED-SSN" }]
+          providers_products_attributes: [ { provider_id: provider.id, _destroy: "false", ssn: "UPDATED-SSN" } ]
         }
       }, headers: @admin_auth_headers, as: :json
     end
@@ -503,7 +503,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
 
   test "should return not found when updating a missing provider product" do
     patch product_url(@product), params: {
-      product: { providers_products_attributes: [{ provider_id: -1, ssn: "UPDATED-SSN" }] }
+      product: { providers_products_attributes: [ { provider_id: -1, ssn: "UPDATED-SSN" } ] }
     }, headers: @admin_auth_headers, as: :json
 
     assert_response :not_found
@@ -569,7 +569,7 @@ class ProductsControllerTest < ActionDispatch::IntegrationTest
     assert_response :created
     product = Product.find(response.parsed_body.fetch("id"))
     assert_equal brand.id, product.brand_id
-    assert_equal ["FIRST-SSN", "SECOND-SSN"], product.providers_products.order(:ssn).pluck(:ssn)
+    assert_equal [ "FIRST-SSN", "SECOND-SSN" ], product.providers_products.order(:ssn).pluck(:ssn)
   end
 
   test "should reject an exact duplicate provider and identifier pair when creating a product" do

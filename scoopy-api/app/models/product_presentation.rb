@@ -7,7 +7,7 @@ class ProductPresentation < ApplicationRecord
   has_many :scraper_incidents, dependent: :restrict_with_error
 
   validate :quantity_pair
-  validates :unit_id, uniqueness: { scope: [:product_id, :unit_measure_id] }
+  validates :unit_id, uniqueness: { scope: [ :product_id, :unit_measure_id ] }
 
   private
 

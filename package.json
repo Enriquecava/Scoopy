@@ -1,0 +1,14 @@
+{
+  "name": "scoopy",
+  "private": true,
+  "scripts": {
+    "prepare": "husky",
+    "lint:backend": "cd scoopy-api && bundle exec rubocop --cache false",
+    "lint:scraper": "npm --prefix scraper run lint",
+    "lint:frontend": "npm --prefix frontend run lint",
+    "lint": "npm run lint:backend && npm run lint:scraper && npm run lint:frontend"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7"
+  }
+}

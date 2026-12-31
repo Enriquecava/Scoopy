@@ -8,7 +8,7 @@ export async function openScraperIncident(input: ListingSnapshot & {
   providers_product_id: string;
   asin: string;
 }): Promise<boolean> {
-  const { provider_id, product_id, providers_product_id, asin } = input;
+  const { provider_id, product_id, asin } = input;
 
   const created = await createOrKeepOpenScraperIncident(input);
 
@@ -37,7 +37,7 @@ export async function closeScraperIncident(input: ListingSnapshot & {
   providers_product_id: string;
   asin: string;
 }): Promise<boolean> {
-  const { provider_id, product_id, providers_product_id, asin } = input;
+  const { provider_id, product_id, asin } = input;
 
   const resolved = await resolveOpenScraperIncident(input);
 
