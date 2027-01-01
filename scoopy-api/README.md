@@ -5,10 +5,11 @@ Backend API for Scoopy, built with Ruby on Rails.
 This service provides:
 
 - User authentication with Devise + JWT
-- Product CRUD
-- Product search by name
-- Product price history retrieval
-- Product scraper incidents retrieval
+- Product, provider listing, and presentation APIs
+- Search and paginated product and catalog browsing
+- Product verification and URL-based identifier lookup through the scraper service
+- Price history, scraper incidents, recent price drops, and temporary screenshots
+- Admin-managed brands, categories, units of measure, presentations, and listings
 
 ## Why Rails + Devise JWT
 
@@ -29,25 +30,35 @@ scoopy-api/
   app/
     controllers/
       application_controller.rb
+      catalogs_controller.rb
+      dashboard_controller.rb
+      product_identifications_controller.rb
+      product_presentations_controller.rb
       products_controller.rb
+      provider_listings_controller.rb
+      providers_controller.rb
       users/
-        registrations_controller.rb
         sessions_controller.rb
     models/
       user.rb
       product.rb
+      product_presentation.rb
       provider.rb
       providers_product.rb
       price_history.rb
       scraper_incident.rb
+      product_identification.rb
       jwt_denylist.rb
+    jobs/
+    services/
     serializers/
-      user_serializer.rb
+      product_payload.rb
   config/
     routes.rb
     initializers/
       devise.rb
       cors.rb
+      product_verification_metrics.rb
   db/
     migrate/
     schema.rb
@@ -87,14 +98,16 @@ If the database already exists:
 bundle exec rails db:migrate
 ```
 
-### Start the API and Solid Queue
+### Start the API and Solid Queue in development
 
-The API and Solid Queue must run as two processes. The API accepts verification requests, while Solid Queue processes the scraper jobs asynchronously. Keep both terminals running.
+For local development, the API and Solid Queue run as separate processes. The
+API accepts verification requests and enqueues browser work; Solid Queue
+processes those jobs asynchronously. Keep both terminals running.
 
 From the `scoopy-api` directory, start the Rails API in the first terminal:
 
 ```bash
-RAILS_ENV=production bundle exec rails s
+bundle exec rails server
 ```
 
 Then start Solid Queue in a second terminal.
@@ -102,19 +115,21 @@ Then start Solid Queue in a second terminal.
 On Linux:
 
 ```bash
-RAILS_ENV=production bundle exec rails solid_queue:start
+bundle exec rails solid_queue:start
 ```
 
 On macOS, use async supervisor mode to avoid Ruby `fork` crashes:
 
 ```bash
-SOLID_QUEUE_SUPERVISOR_MODE=async \
-RAILS_ENV=production bundle exec rails solid_queue:start
+SOLID_QUEUE_SUPERVISOR_MODE=async bundle exec rails solid_queue:start
 ```
 
 Do not start only the Rails process. Without Solid Queue, verification requests return `202 Accepted` but remain pending because the scraper jobs are not processed.
 
-For container deployments, `bin/docker-entrypoint` runs `solid_queue:prepare` automatically after `db:prepare`, so the `solid_queue_*` tables are created before the server starts. The production Kamal configuration runs Solid Queue inside Puma with `SOLID_QUEUE_IN_PUMA=true`.
+The repository's Docker Compose deployment runs `db:prepare` and
+`solid_queue:prepare` in the API entrypoint, then starts Solid Queue inside
+Puma with `SOLID_QUEUE_IN_PUMA=true`. You do not need a separate queue process
+for that deployment.
 
 Default URL: `http://localhost:3000`
 
@@ -124,12 +139,17 @@ Default URL: `http://localhost:3000`
   - `Rails.application.credentials.devise_jwt_secret_key`
   - `DEVISE_JWT_SECRET_KEY`
   - `Rails.application.secret_key_base`
-- CORS currently allows frontend local origins:
+- `CORS_ALLOWED_ORIGINS` overrides the default local frontend origins:
   - `http://localhost:5137`
   - `http://127.0.0.1:5137`
   - `http://localhost:5173`
   - `http://127.0.0.1:5173`
 - `Authorization` header is exposed in CORS.
+- `SCRAPER_INTERNAL_TOKEN` is shared with the internal verifier service.
+- `SCRAPER_VERIFIER_URL` and `SCRAPER_IDENTIFIER_URL` point to the verifier's
+  internal `/verify` and `/identify` endpoints.
+- `SCREENSHOT_DIRECTORY` controls where successful verification screenshots
+  are written; Docker Compose uses the shared `/rails/tmp/screenshot` volume.
 
 ## Authentication and Users
 
@@ -229,8 +249,19 @@ Defined in `config/routes.rb`:
 - `GET /products/:id/price_history`
 - `GET /products/:id/incidents`
 - `GET /dashboard/recent_price_drops`
+- `GET /screenshots/:filename`
 - `POST /product_identifications`
 - `GET /product_identifications/:id`
+- `GET /providers`
+- `GET /brands`, `/categories`, `/unit_measures`
+- `POST`, `PATCH`, and `DELETE` on catalog endpoints (admin writes)
+- `POST /products/verify`
+- `GET /products/verification_batches/:id`
+- `POST /products/:product_id/presentations`
+- `PATCH` and `DELETE /products/:product_id/presentations/:id`
+- `POST /products/:product_id/provider_listings`
+- `PATCH /products/:product_id/provider_listings/:id`
+- `POST /products/:product_id/provider_listings/:id/legacy/:record_type/:record_id`
 
 ## Dashboard Endpoint
 
@@ -253,12 +284,19 @@ Returns one page of products with their category and brand:
       "id": "6557acf5-4087-4e67-afe5-6ec343ba4ad4",
       "name": "prueba1",
       "brand": { "id": 2, "name": "Marca" },
-      "category": { "id": 4, "name": "Higiene" }
+      "category": { "id": 4, "name": "Higiene" },
+      "latest_offer": {
+        "provider_name": "Provider A",
+        "ssn": "ABC123",
+        "price": 9.92,
+        "currency": "EUR",
+        "created_at": "2026-07-05T14:05:30.310Z"
+      }
     }
   ],
   "pagination": {
     "page": 1,
-    "per_page": 24,
+    "per_page": 10,
     "total_count": 1,
     "total_pages": 1
   }
@@ -267,13 +305,19 @@ Returns one page of products with their category and brand:
 
 Supported query params:
 
-- `filter`: case-insensitive partial match against product name
+- `filter`: case-insensitive partial match against product name, product ID, or provider SSN
 - `category_id`: filter by category
 - `brand_id`: filter by brand
+- `category_ids`: comma-separated category IDs
+- `brand_ids`: comma-separated brand IDs
 - `page`: 1-based page number (default `1`)
-- `per_page`: page size (default `24`, maximum `100`)
+- `per_page`: page size (default `10`, maximum `100`)
+- `sort`: `relevance` (default) or `name_asc`
 
-Products are returned in case-insensitive alphabetical order, with the product ID as a stable tiebreaker. The pagination object reports the current page, page size, total matching products, and total pages.
+Products use case-insensitive alphabetical order with product ID as a stable
+tiebreaker. With `sort=relevance` and a filter, exact name matches and name
+prefixes appear first. The pagination object reports the current page, page
+size, total matching products, and total pages.
 
 Search behavior:
 
@@ -283,7 +327,7 @@ Search behavior:
 
 Example:
 
-- `GET /products?filter=gel&category_id=4&page=1&per_page=24`
+- `GET /products?filter=gel&category_ids=4,6&brand_ids=2&page=1&per_page=10&sort=relevance`
 
 Unsupported params behavior:
 
@@ -301,19 +345,47 @@ Invalid page sizes, page numbers, category IDs, or brand IDs return `400 Bad Req
 
 Returns the category catalog ordered by name. Each category includes `id`, `name`, and `product_count`.
 
+`GET /brands` returns the brand catalog in the same format. `GET /unit_measures`
+returns `id`, `name`, and its optional normalization metadata. With no query
+parameters, these endpoints return arrays. Requests using `filter`, `page`,
+`per_page`, or `sort` return an `{ "items": [...], "pagination": {...} }`
+envelope; `sort=popular` is supported for brands and categories.
+
 ### GET /products/:id
 
-Returns a single product plus `providers_products`:
+Returns a single product with catalog data, presentations, and provider listings.
+Each listing is also included in the product-level `providers_products` array
+and in the matching presentation's `providers_products` array.
 
 ```json
 {
   "id": "6557acf5-4087-4e67-afe5-6ec343ba4ad4",
   "name": "prueba1",
+  "brand": { "id": 2, "name": "Marca" },
+  "category": { "id": 4, "name": "Higiene" },
   "providers_products": [
     {
       "id": 1,
+      "provider_id": 1,
       "ssn": "ABC123",
-      "provider_name": "Provider A"
+      "provider_name": "Provider A",
+      "product_presentation_id": 4
+    }
+  ],
+  "presentations": [
+    {
+      "id": 4,
+      "unit": { "id": 1, "value": "120.0" },
+      "unit_measure": { "id": 2, "name": "ml" },
+      "providers_products": [
+        {
+          "id": 1,
+          "provider_id": 1,
+          "provider_name": "Provider A",
+          "ssn": "ABC123",
+          "product_presentation_id": 4
+        }
+      ]
     }
   ]
 }
@@ -325,39 +397,45 @@ Creates product and nested provider links:
 
 ```json
 {
+  "name": "prueba1",
+  "brand_name": "Marca",
+  "provider_products": [
+    { "ssn": "ABC123", "provider_id": 1 }
+  ]
+}
+```
+
+`brand_id` can be used instead of `brand_name`. The `201 Created` response is
+the same detail payload shape described for `GET /products/:id`, including its
+default unknown-quantity presentation and provider listings.
+
+### PATCH /products/:id and PUT /products/:id
+
+Both methods update the submitted product fields. The request uses a `product`
+object; nested provider listings must be identified by listing `id` and
+`provider_id`. Set `_destroy: true` to remove a listing. Listings omitted from
+`providers_products_attributes` are left unchanged for both methods. Listing
+presentation changes use the dedicated provider-listing endpoints below.
+
+```json
+{
   "product": {
-    "name": "prueba1",
+    "name": "Updated product name",
     "providers_products_attributes": [
-      {
-        "ssn": "ABC123",
-        "provider_id": 1
-      }
+      { "id": 1, "provider_id": 1, "ssn": "ABC123" }
     ]
   }
 }
 ```
 
-### PATCH /products/:id
-
-Partial update.
-
-- Updates provided fields.
-- Can append or modify nested `providers_products_attributes`.
-- Does not automatically clear existing nested rows.
-
-### PUT /products/:id
-
-Replace-style update for nested providers.
-
-- Existing `providers_products` are cleared before update.
-- Send the full desired nested state in request body.
-
 ### DELETE /products/:id
 
-Deletes product and dependent records:
+Deletes the product and its dependent records:
 
 - `providers_products`
 - `price_histories`
+- `scraper_incidents`
+- `product_presentations`
 
 ### GET /products/:id/price_history
 
@@ -380,15 +458,20 @@ GET /products/:id/price_history?period=3_months
       "price": 9.92,
       "currency": "EUR",
       "created_at": "2026-07-05T14:05:30.310Z",
-      "provider_name": "Provider A"
+      "provider_id": 1,
+      "provider_name": "Provider A",
+      "providers_product_id": 10,
+      "product_presentation_id": 4
     }
-  ]
+  ],
+  "latest_prices": []
 }
 ```
 
 ### GET /products/:id/incidents
 
-Returns open scraper incidents for the product (newest first):
+Returns open scraper incidents for the product (newest first). Admins can pass
+`include_resolved=true` to include resolved incidents:
 
 ```json
 [
@@ -396,9 +479,10 @@ Returns open scraper incidents for the product (newest first):
     "id": 1,
     "product_id": "6557acf5-4087-4e67-afe5-6ec343ba4ad4",
     "provider_id": 1,
+    "providers_product_id": 10,
+    "product_presentation_id": 4,
     "status": "open",
     "created_at": "2026-08-08T10:00:00.000Z",
-    "updated_at": "2026-08-08T10:00:00.000Z",
     "provider_name": "Provider A"
   }
 ]
@@ -478,11 +562,14 @@ network details.
 ## Data Model Summary
 
 - `Product` has many `providers_products` and `price_histories`.
+- `Product` has many `product_presentations`; each listing and price history is associated with a presentation.
 - `Provider` has many `providers_products`.
 - `ProvidersProduct` belongs to `product` and `provider`.
-- `PriceHistory` belongs to `product` and `provider` (foreign key `provider_id`).
-- `ScraperIncident` belongs to `product` and `provider`; tracks scraper health per pair with `status` (`open`/`resolved`).
-- `ProductIdentification` belongs to a user and provider; its URL lookup results are processed asynchronously.
+- `PriceHistory` belongs to `product`, `provider`, `providers_product`, and `product_presentation`.
+- `ScraperIncident` belongs to `product`, `provider`, and its provider listing and presentation when associated; it tracks `open`/`resolved` status.
+- `ProductIdentification` belongs to a user and provider; URL lookup jobs run asynchronously.
+- `ProductVerificationBatch` groups verification items; `ProductVerificationItem` stores each provider/SSN result and screenshot reference.
+- `Brand`, `Category`, `Unit`, and `UnitMeasure` support product catalogs and presentations.
 - `User` authenticates with Devise JWT and uses `JwtDenylist` for revocation.
 
 ## Example Authenticated Requests

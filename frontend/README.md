@@ -20,7 +20,7 @@ Additional core libraries in this app:
 
 ## Prerequisites
 
-- Node.js 20+ (recommended)
+- Node.js `20.19+` or `22.12+` (the CI workflow uses Node `26.5.0`)
 - npm 10+ (recommended)
 - Scoopy backend API running (default: `http://localhost:3000`)
 
@@ -118,10 +118,21 @@ src/
         LoginForm.tsx
       pages/
         LoginPage.tsx
+    admin/
+      pages/
+        AdminPage.tsx
     products/
+      components/
+      hooks/
       pages/
         ProductsPage.tsx
         ProductDetailPage.tsx
+    search/
+      pages/
+        SearchPage.tsx
+    home/
+      pages/
+        HomePage.tsx
   shared/
     api/
       client.ts
@@ -153,9 +164,12 @@ src/
 Defined in `src/app/router.tsx`:
 
 - `/login`: login page.
+- `/home`: dashboard with recent price drops and catalog summaries (protected route).
+- `/search`: product identifier lookup by provider URL (protected route).
 - `/products`: product list (protected route).
 - `/products/:id`: product detail + price history (protected route).
-- `/` and `*`: redirect to `/products`.
+- `/admin`: catalog management (protected; admin role required).
+- `/`: redirects to `/home`; unknown paths redirect to `/products`.
 
 Protected pages use `ProtectedRoute`, which checks auth and shows a loading state while auth is hydrated.
 
@@ -188,13 +202,16 @@ Axios client lives in `src/shared/api/client.ts`.
 
 Current endpoints:
 
-- `GET /products`
-- `GET /products?filter=<term>`
-- `GET /products?category_id=<id>&brand_id=<id>&page=<number>&per_page=<size>`
-- `GET /categories` (includes product counts)
-- `GET /brands`
+- `GET /dashboard/recent_price_drops`
+- `GET /providers`
+- `GET /products` with `filter`, `brand_ids`, `category_ids`, `page`, `per_page`, and `sort`
+- `GET /brands`, `GET /categories`, and `GET /unit_measures`
 - `GET /products/:id`
 - `GET /products/:id/price_history`
+- `GET /products/:id/incidents`
+- `POST /products/verify` and `GET /products/verification_batches/:id`
+- `POST /product_identifications` and `GET /product_identifications/:id`
+- Admin endpoints for catalogs, product presentations, and provider listings
 
 UI logic currently tolerates multiple response shapes (`array`, `data`, `products`) and sanitizes invalid records before rendering.
 

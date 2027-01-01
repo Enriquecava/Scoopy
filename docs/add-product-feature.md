@@ -101,7 +101,11 @@ The verifier requires the shared `SCRAPER_INTERNAL_TOKEN` bearer token for both 
 The scraper entry point is `scraper/function/verifier.ts`:
 
 ```ts
-verifyProductExist(provider_id: number, ssn: string): Promise<string>
+verifyProductExist(provider_id: number, ssn: string): Promise<{
+  fileName: string;
+  productName: string | null;
+  brandName: string | null;
+}>
 ```
 
 For each item, it:
@@ -260,7 +264,7 @@ The wizard keeps its state locally in React hooks. Moving back from the screensh
 
 ## Testing and Maintenance
 
-Backend controller and job tests cover malformed verification payloads, the five-item limit, duplicate provider ids, asynchronous batch ownership/status, per-user rate limiting, authentication, screenshot filename validation, and product creation. `ProductVerificationItemJob` emits the `product_verification.item` Active Support notification with status and duration fields for metrics subscribers.
+Backend controller and job tests cover malformed verification payloads, the five-item limit, duplicate provider ids, asynchronous batch ownership/status, per-user rate limiting, authentication, screenshot filename validation, and product creation. `ProductVerificationItemJob` emits the `product_verification.item` Active Support notification; the Rails initializer currently writes its status, duration, batch ID, and item ID to the application log.
 
 When changing a provider verifier, validate both the provider-specific scraper flow and the API path that invokes it. The scraper browser deadline defaults to 25 seconds, the Rails HTTP read timeout is 30 seconds, the frontend polls for up to 3 minutes, and stale identification records are expired within roughly 3 minutes. Timeout paths close the browser locally; stale cleanup discards results without a distributed cancellation request.
 
