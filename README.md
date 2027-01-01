@@ -90,10 +90,11 @@ can resolve `api` and `frontend`.
 
 At a high level, Scoopy works like this:
 
-1. The scraper reads product identifiers from the database and visits each tenant site.
-2. The scraper extracts the current price and stores it in the historical price tables.
-3. The API serves the stored products and price history to clients.
-4. The frontend presents that information in a user-friendly interface.
+1. Users find provider product identifiers from a URL or enter an existing provider listing.
+2. The API queues verification and identification work for the scraper service.
+3. The scheduled scraper reads provider listings, collects prices, and stores price history.
+4. The API serves product catalogs, offers, price history, incidents, and recent price drops to the frontend.
+5. Administrators manage catalogs, product presentations, and provider listings in the frontend.
 
 The goal is to centralize price monitoring so the project can track changes over time and make the data easy to inspect.
 
@@ -319,6 +320,9 @@ For the implementation details of each part, see:
 
 - [Add Product Wizard](docs/add-product-feature.md)
 - [Admin Features](docs/admin-feature.md)
+- [Product presentations and catalogs](docs/product-model-design.md)
+- [Logging setup and current destinations](docs/logging-setup.md)
 - [Frontend README](frontend/README.md)
 - [Scoopy API README](scoopy-api/README.md)
 - [Scraper README](scraper/README.md)
+- [Verifier guide](scraper/verifier/README.md)

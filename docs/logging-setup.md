@@ -1,277 +1,84 @@
-# Logging Setup Guide
+# Logging in the current development setup
 
-## Overview
+This document describes what Scoopy currently logs in local development and in
+the repository's Docker Compose deployment. Docker log capture is configured;
+Grafana or Loki ingestion is not configured in this repository.
 
-This document describes the centralized logging setup for the Scoopy application across all services (frontend, scraper, API, and verifier).
+## Current destinations
 
-## Architecture
+| Component | Current output | Format and notes |
+| --- | --- | --- |
+| Scraper and verifier | Process stdout | Pino JSON. Both use `service: scoopy-scraper`; event names distinguish `scraper.*`, `verifier.*`, `identifier.*`, and `debug.*`. |
+| Rails API in development | Rails process output | Development Rails/Semantic Logger output. JSON formatting is only explicitly configured in production. |
+| Rails API in production | stdout | Semantic Logger JSON at `RAILS_LOG_LEVEL` (default `info`). Health check requests to `/up` are silenced. |
+| Frontend app in development | Browser console | The custom logger prints to the console when Vite runs in development. |
+| Frontend app in production | Browser | Warnings and errors attempt to send to `${VITE_API_URL}/api/logs`. There is no Rails route for `/api/logs`, so the API does not store these events. |
+| Frontend nginx | Container stdout/stderr | Access logs use nginx combined text format; error logs go to stderr. |
 
-All services are configured to output logs to stdout/stderr, which are captured by Docker and can be forwarded to Grafana/Loki or other centralized logging systems.
+The scraper batch currently runs sequentially. Its logs include batch start and
+completion, product price saved, product failure, per-product elapsed time, and
+the final batch duration and counts. Scraper, verifier, and identifier code
+also write provider-specific start, result, failure, timeout, and screenshot
+events. The event names are defined in `scraper/utils/logger.ts`.
 
-### Services and Their Logging
+The API subscribes to `product_verification.item` and writes each job's
+`duration_ms`, `status`, `batch_id`, and `item_id` to its application log. This
+is currently a log entry, not a Prometheus metric or a Grafana dashboard.
 
-#### 1. **Scraper (Node.js + Pino)**
+## Docker log capture
 
-- **Logger**: Pino (structured logging)
-- **Output**: stdout only
-- **Log Format**: JSON
-- **Environment Variables**: None (SCRAPER_LOG_FILE is no longer needed)
+The API, scraper, verifier, egress proxy, and frontend Compose services use the
+Docker `json-file` logging driver with a 10 MB file limit and three files of
+rotation. This keeps local container logs available and bounded. It does not
+send them to a Grafana instance.
 
-**Key improvements:**
-- Removed file-based logging (was redundant in Docker)
-- All logs now go to stdout for collection by Docker
-- Structured JSON logging enables filtering and parsing in Grafana/Loki
-
-#### 2. **Verifier (Node.js + Pino)**
-
-- **Logger**: Pino (same as scraper)
-- **Output**: stdout only
-- **Log Format**: JSON
-
-**Features:**
-- Independent logging from scraper
-- Identifies itself as service: `scoopy-scraper` (same as scraper for grouping)
-
-#### 3. **API (Rails)**
-
-- **Logger**: Rails built-in logger
-- **Output**: stdout (via Rails logging config)
-- **Log Format**: JSON or standard Rails format
-- **Status**: Already configured to output to stdout
-
-#### 4. **Frontend (React + nginx)**
-
-**nginx logs:**
-- **Output**: stdout (via `/dev/stdout`)
-- **Log Format**: Combined format
-- **Includes**: Access logs and errors
-
-**Application logs:**
-- **Logger**: Custom logger module (`src/shared/logger.ts`)
-- **Output**: Browser console (dev) + HTTP POST to backend
-- **Error Handling**: Global error handler captures uncaught errors
-- **Features**: Only sends warn/error logs to backend to avoid overhead
-
-**Log Event Types:**
-- `frontend.app.*`: Application lifecycle events
-- `frontend.route.*`: Navigation events
-- `frontend.api.*`: API call events
-- `frontend.user.*`: User interaction events
-- `frontend.data.*`: Data operations
-- `frontend.component.*`: Component lifecycle events
-
-## Configuration
-
-### Docker Compose Logging Driver
-
-All services use the `json-file` logging driver with the following options:
-
-```yaml
-logging:
-  driver: "json-file"
-  options:
-    max-size: "10m"      # Max log file size before rotation
-    max-file: "3"        # Keep 3 rotated files
-```
-
-This ensures:
-- Logs are stored locally for quick access
-- Docker can still forward logs via drivers to Grafana/Loki
-- Log files don't grow unbounded
-
-### Environment Setup
-
-The `.env` file no longer needs `SCRAPER_LOG_FILE`:
+View service logs from the repository root:
 
 ```bash
-# REMOVE THIS:
-# SCRAPER_LOG_FILE=./scraper/logs/scraper-info.log
+docker compose logs -f api scraper verifier
+docker compose logs --tail 200 frontend
 ```
 
-This is no longer used and can be deleted from `.env`.
-
-## Viewing Logs
-
-### View logs in Docker
+Scraper and verifier output is JSON and can be filtered after removing Compose
+prefixes:
 
 ```bash
-# All services
-docker compose logs -f
-
-# Specific service
-docker compose logs -f scraper
-docker compose logs -f verifier
-docker compose logs -f api
-docker compose logs -f frontend
-
-# Follow logs with timestamps
-docker compose logs -f --timestamps
-
-# Last N lines
-docker compose logs --tail 100
+docker compose logs --no-log-prefix scraper \
+  | jq 'select(.level >= 40) | {time, event, service, msg}'
 ```
 
-### Filtering Logs
+Do not pipe combined logs from every service directly to `jq`: nginx output and
+development-mode Rails output are not guaranteed to be JSON.
 
-Since all logs are JSON or structured format, you can use `jq` to filter:
+## Scraper log fields and redaction
 
-```bash
-# Scraper errors only
-docker compose logs scraper | jq 'select(.level >= 40)'
+Pino records contain an ISO timestamp, numeric `level`, `service`, message, and
+event-specific fields. The scraper logger redacts keys for passwords, tokens,
+cookies, and authorization headers. Rails and nginx use their own formatting
+and do not use the Pino redaction configuration.
 
-# Frontend API errors
-docker compose logs frontend | jq 'select(.event == "frontend.api.error")'
+Failure screenshots are logged as `debug.screenshot.saved` with the filenames
+and normalized failure details. The files are stored under
+`scraper/tmp/error-screenshots` by default and are separate from successful
+verification screenshots.
 
-# All error logs from all services
-docker compose logs | jq 'select(.level >= 40) | {service, level, message}'
-```
+## Grafana/Loki status
 
-## Integration with Grafana/Loki
+There is no Alloy service, Loki endpoint, Prometheus exporter, or Grafana
+dashboard in the current Compose setup. To view logs in Grafana, a collector or
+Docker logging driver still needs to be configured for the deployment. The
+collector should preserve the container/service name and parse JSON only for
+the scraper, verifier, and production API streams.
 
-To forward logs to Grafana Loki or other centralized logging:
+Frontend application warnings and errors need a working ingestion route or a
+browser-side telemetry collector before they can be included in centralized
+logs. The current `/api/logs` request is not handled by Rails.
 
-### Option 1: Using Grafana Alloy (Recommended)
+## Related files
 
-Configure Grafana Alloy to collect Docker logs:
-
-```yaml
-# alloy-config.yaml
-discovery.docker "default" {
-  host = "unix:///var/run/docker.sock"
-}
-
-loki.process "docker" {
-  stage.json {
-    expressions = {
-      level = "level",
-      service = "service",
-      message = "message",
-      event = "event",
-    }
-  }
-
-  forward_to = [loki.write.default.receiver]
-}
-
-discovery.relabel "logs" {
-  targets = discovery.docker.default.containers
-  
-  rule {
-    source_labels = ["__container_name"]
-    target_label  = "job"
-  }
-  
-  rule {
-    source_labels = ["__container_name"]
-    target_label  = "instance"
-  }
-}
-
-loki.source.docker "logs" {
-  host       = "unix:///var/run/docker.sock"
-  targets    = discovery.relabel.logs.output
-  forward_to = [loki.process.docker.receiver]
-}
-
-loki.write "default" {
-  clients = [{
-    url = "http://localhost:3100/loki/api/v1/push"
-  }]
-}
-```
-
-### Option 2: Using Docker Logging Driver
-
-Configure Docker daemon to forward logs directly:
-
-```json
-{
-  "log-driver": "loki",
-  "log-opts": {
-    "loki-url": "http://localhost:3100/loki/api/v1/push"
-  }
-}
-```
-
-## Log Levels
-
-All services use standard log levels:
-
-- **error** (50): Application errors
-- **warn** (40): Warnings
-- **info** (30): Informational messages
-- **debug** (20): Debug information
-
-## Redacted Fields
-
-The following fields are automatically redacted to prevent leaking credentials:
-
-- `password`
-- `token`
-- `cookie`
-- `authorization`
-- `headers.authorization`
-- `headers.cookie`
-
-## Testing
-
-To verify logging is working:
-
-1. **Start services:**
-   ```bash
-   docker compose up
-   ```
-
-2. **Check stdout logs:**
-   ```bash
-   docker compose logs -f scraper
-   docker compose logs -f frontend
-   ```
-
-3. **Trigger errors:**
-   - Frontend: Open browser console (F12) and trigger an error
-   - Scraper: Trigger a scraping job
-   - API: Make a request that causes an error
-
-4. **Verify logs appear:**
-   ```bash
-   docker compose logs --tail 50
-   ```
-
-## Troubleshooting
-
-### Logs not appearing in docker logs
-
-1. **Check if service is running:**
-   ```bash
-   docker ps
-   ```
-
-2. **Check service logs directly:**
-   ```bash
-   docker compose logs <service>
-   ```
-
-3. **Check Docker daemon is configured correctly:**
-   ```bash
-   docker info | grep -A5 "Logging Driver"
-   ```
-
-### Frontend logs not reaching backend
-
-- Check browser console for errors
-- Verify `VITE_API_URL` environment variable is set correctly
-- Check API `/api/logs` endpoint exists and is accepting POST requests
-
-### Log files taking too much space
-
-- Check `max-size` and `max-file` settings in docker-compose.yml
-- Prune old Docker logs: `docker system prune --volumes`
-
-## Related Files
-
-- Frontend logger: [`frontend/src/shared/logger.ts`](/frontend/src/shared/logger.ts)
-- Frontend error handler: [`frontend/src/shared/useErrorHandler.ts`](/frontend/src/shared/useErrorHandler.ts)
-- Scraper logger: [`scraper/utils/logger.ts`](/scraper/utils/logger.ts)
-- Docker Compose: [`scoopy-api/docker-compose.yml`](/scoopy-api/docker-compose.yml), [`frontend/docker-compose.yml`](/frontend/docker-compose.yml)
-- nginx config: [`frontend/nginx.conf`](/frontend/nginx.conf)
+- Frontend logger: [`frontend/src/shared/logger.ts`](../frontend/src/shared/logger.ts)
+- Scraper and verifier logger: [`scraper/utils/logger.ts`](../scraper/utils/logger.ts)
+- Verification job log subscription: [`scoopy-api/config/initializers/product_verification_metrics.rb`](../scoopy-api/config/initializers/product_verification_metrics.rb)
+- Production API logging: [`scoopy-api/config/environments/production.rb`](../scoopy-api/config/environments/production.rb)
+- Docker Compose logging settings: [`scoopy-api/docker-compose.yml`](../scoopy-api/docker-compose.yml), [`frontend/docker-compose.yml`](../frontend/docker-compose.yml)
+- nginx logging: [`frontend/nginx.conf`](../frontend/nginx.conf)

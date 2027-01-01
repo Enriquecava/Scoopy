@@ -4,7 +4,7 @@ This document describes the authorization model and administrator interfaces in 
 
 ## Implementation Goal
 
-Scoopy supports authenticated standard users and administrators. Both roles can use the product and provider features, while administrators can manage products and create standard users.
+Scoopy supports authenticated standard users and administrators. Both roles can browse products and use verification and identifier lookup. Administrators can manage product data, catalogs, presentations, provider listings, and regular user accounts.
 
 ## User Role Model
 
@@ -25,6 +25,8 @@ User creation is administrator-only and always assigns the `user` role. There is
 | View screenshots | Yes | Yes |
 | Modify products | No | Yes |
 | Delete products | No | Yes |
+| Manage brands, categories, and unit measures | No | Yes |
+| Manage product presentations and provider listings | No | Yes |
 | Create users | No | Yes |
 | Create administrators | No | No |
 
@@ -46,12 +48,14 @@ All protected requests send `Authorization: Bearer <jwt-token>`.
 - `POST /users` requires an authenticated admin and creates a regular user from `email`, `password`, and `password_confirmation`.
 - `PATCH /products/:id` and `PUT /products/:id` require an authenticated admin. Product names and provider SSNs can be updated through nested provider attributes.
 - `DELETE /products/:id` requires an authenticated admin and returns `204 No Content` on success.
+- Catalog writes (`POST`, `PATCH`, and `DELETE` on `/brands`, `/categories`, and `/unit_measures`) require an authenticated admin.
+- Product presentation and provider listing writes require an authenticated admin. Presentation updates create a new presentation, preserving historical price and incident associations.
 - Product creation, verification, provider reads, history, incidents, and screenshots remain available to authenticated users.
 - Unauthenticated requests return `401 Unauthorized`; authenticated users without the required role receive `403 Forbidden`.
 
 ## Frontend Restrictions
 
-The auth provider exposes `role` and the main navigation only shows the administration page to admins. Product edit and delete controls are rendered only for admins. The `/admin` route also redirects non-admin users back to the products page.
+The auth provider exposes `role` and the main navigation only shows the administration page to admins. Product edit and delete controls are rendered only for admins. The `/admin` route also redirects non-admin users back to the products page. Product detail exposes presentation and provider listing management only to admins.
 
 These restrictions are presentation logic, not authorization. The frontend handles `401` by clearing the session and handles `403` as a permission error without treating it as a login failure.
 

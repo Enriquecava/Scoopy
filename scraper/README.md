@@ -54,10 +54,12 @@ flowchart LR
     C --> E[Carrefour scraper]
     C --> F[Druni scraper]
     C --> G[Primor scraper]
+    C --> J[El Corte Inglés scraper]
     D --> H[Price extraction]
     E --> H
     F --> H
     G --> H
+    J --> H
     H --> I[(PostgreSQL price_histories)]
 ```
 
@@ -67,7 +69,7 @@ flowchart LR
 - `provider_id`: the numeric tenant identifier used to pick the correct scraper implementation.
 - `product_id`: the UUID of the product record stored in the database.
 - `PLAYWRIGHTHEADLESS`: when set to `True`, the browser runs in headless mode. The code checks for the exact string `True`.
-- `SCRAPER_LOG_FILE`: optional file path for persistent logs. If configured, logs are written to that file in addition to the default output.
+- `SCRAPER_BATCH_DELAY_MS`: delay between products in the sequential database batch (default `3000` ms).
 
 ## Tenant Guides
 
@@ -76,12 +78,21 @@ Each tenant has its own detailed guide with the search flow, selectors, and the 
 - [Amazon tenant guide](docs/tenants/amazon.md)
 - [Carrefour tenant guide](docs/tenants/carrefour.md)
 - [Druni tenant guide](docs/tenants/druni.md)
+- [El Corte Inglés tenant guide](docs/tenants/elCorteIngles.md)
 - [Primor tenant guide](docs/tenants/primor.md)
 
 ## Setup
 
 1. Install the package dependencies from this directory.
-2. Copy `example.env` to your local environment file and populate the PostgreSQL values.
+2. From `scraper/`, copy the repository-root `example.env` to `.env` and
+   populate the PostgreSQL values:
+
+   ```bash
+   cp ../example.env .env
+   ```
+
+   The scraper loads `.env` from the current working directory for its database
+   connection.
 3. Make sure the database contains the `providers_products` records you want to scrape.
 
 Required environment variables:
@@ -95,12 +106,12 @@ Required environment variables:
 Optional environment variables:
 
 - `PLAYWRIGHTHEADLESS`
-- `SCRAPER_LOG_FILE`
+- `SCRAPER_BATCH_DELAY_MS`
 - `ERROR_SCREENSHOT_DIR` (defaults to `scraper/tmp/error-screenshots` when run from the repository root, or `tmp/error-screenshots` when run from `scraper/`)
 
 ## Manual Execution
 
-Build the TypeScript sources first:
+Install the scraper dependencies:
 
 ```bash
 cd scraper
@@ -150,38 +161,35 @@ own screenshot. Diagnostic images older than seven days are removed during
 scraper runs, verifier requests, and identifier requests.
 The structured `debug.screenshot.saved` log includes `file_names` and
 `failure_error` (`name` and `message`), so the image can be correlated with
-the error in Grafana and then located in the mounted folder.
+the corresponding scraper/verifier output and then located in the mounted
+folder. Grafana ingestion is not configured in this repository; see the
+[logging setup guide](../docs/logging-setup.md) for the current destinations.
 
 ## Automatic Execution
 
-The recommended automation path is to compile the scraper and then schedule the batch processor.
+The batch processor currently processes listings sequentially. It waits
+`SCRAPER_BATCH_DELAY_MS` between products (default `3000` ms). Schedule the
+batch processor with the environment and runtime installed, or use the Docker
+container's built-in loop for container deployments.
 
 Typical production flow:
 
 1. Load the environment variables.
 2. Do an `npm install`.
-3. Run `npx tsx scraper/function/productBatchProcessor.ts ` on a schedule.
+3. Run `npx tsx function/productBatchProcessor.ts` from `scraper/` on a schedule.
 
-Example cron job:
-Please have in mind that tenants may apply restrictions if too many request are run at the same time
+Example cron job, assuming dependencies are installed in `scraper/` and the
+required PostgreSQL environment variables are available to cron:
 
 ```cron
-0 * * * * cd /path/to/Scoopy  npx tsx scraper/function/productBatchProcessor.ts 
+0 * * * * cd /path/to/Scoopy/scraper && npx tsx function/productBatchProcessor.ts
 ```
 
 Use the scheduler that fits your deployment style best, such as `cron`, a systemd timer, a container job, or a platform scheduler. The important part is that the batch processor runs in an environment where the database credentials and Playwright runtime are available.
-
-## Product Notes Template
-
-Use this section to document product-specific behavior, edge cases, or search hints you discover later.
-
-| Product | Tenant | Identifier used | Search notes | Special cases |
-| --- | --- | --- | --- | --- |
-| Add your product here | Add tenant | Add SSN / reference | Add how to find it | Add exceptions |
 
 ## Troubleshooting
 
 - If the scraper says the ASIN or SSN is missing, confirm the identifier exists in `providers_products`.
 - If the tenant site changes its HTML, the selectors in the corresponding tenant guide will need an update.
 - If the browser cannot connect to PostgreSQL, verify the `PG*` environment variables and the database network access.
-- If logs do not appear in a file, confirm `SCRAPER_LOG_FILE` points to a writable path.
+- Scraper logs are written to stdout; inspect them with `docker compose logs scraper` or the process supervisor's stdout collection.
