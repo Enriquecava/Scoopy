@@ -320,6 +320,9 @@ For the implementation details of each part, see:
 
 - [Add Product Wizard](docs/add-product-feature.md)
 - [Admin Features](docs/admin-feature.md)
+- [Product presentations and catalogs](docs/product-model-design.md)
+- [Logging setup and current destinations](docs/logging-setup.md)
 - [Frontend README](frontend/README.md)
 - [Scoopy API README](scoopy-api/README.md)
 - [Scraper README](scraper/README.md)
+- [Verifier guide](scraper/verifier/README.md)

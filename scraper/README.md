@@ -84,7 +84,15 @@ Each tenant has its own detailed guide with the search flow, selectors, and the 
 ## Setup
 
 1. Install the package dependencies from this directory.
-2. Copy `example.env` to your local environment file and populate the PostgreSQL values.
+2. From `scraper/`, copy the repository-root `example.env` to `.env` and
+   populate the PostgreSQL values:
+
+   ```bash
+   cp ../example.env .env
+   ```
+
+   The scraper loads `.env` from the current working directory for its database
+   connection.
 3. Make sure the database contains the `providers_products` records you want to scrape.
 
 Required environment variables:

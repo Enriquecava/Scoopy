@@ -123,7 +123,11 @@ src/
         AdminPage.tsx
     products/
       components/
+        ProductEnrichment.tsx
+        ProductIdentifierLookup.tsx
+        ProviderOfferCard.tsx
       hooks/
+        useProductIdentifierLookup.ts
       pages/
         ProductsPage.tsx
         ProductDetailPage.tsx
@@ -215,6 +219,14 @@ Current endpoints:
 
 UI logic currently tolerates multiple response shapes (`array`, `data`, `products`) and sanitizes invalid records before rendering.
 
+The home page shows catalog totals, category shortcuts, and up to three recent
+price drops. Product detail includes offers and price history by presentation;
+admins can manage catalog assignments, presentations, and provider listings
+there. The protected `/search` page provides identifier lookup and returns
+provider SKUs without creating a product. The shared Axios client also
+dispatches an unauthorized event for authenticated `401` responses so the auth
+provider can clear the session.
+
 ## Internationalization
 
 Implemented under `src/shared/i18n/`.
@@ -248,6 +260,7 @@ Team conventions for this codebase:
 Before opening or merging a PR, verify:
 
 - [ ] Branch is up to date with `dev`.
+- [ ] `npm test` passes.
 - [ ] `npm run lint` passes.
 - [ ] `npm run build` passes.
 - [ ] New UI strings are translated in `es` and `en`.
@@ -273,8 +286,15 @@ Before opening or merging a PR, verify:
 - Locale does not persist:
   - Verify local storage access in browser settings.
 
-## Suggested Next Improvements
+## Tests
 
-- Add unit/integration tests for auth and product pages.
-- Introduce a shared typed API contract between backend and frontend.
-- Add centralized HTTP error handling with Axios interceptors.
+Run the frontend tests from `frontend/`:
+
+```bash
+npm test
+```
+
+The current Vitest suite covers product and search pages, catalog management,
+identifier lookup, price normalization, product verification, and
+internationalization. The repository CI runs these tests and the production
+build; `npm run lint` also runs ESLint and the TypeScript project check.
