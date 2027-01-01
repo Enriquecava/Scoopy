@@ -101,12 +101,7 @@ services:
   # product verification screenshots without needing Node.js in its own image.
   verifier:
     platform: linux/amd64
-    build:
-      context: ../scraper
-      dockerfile: Dockerfile
-      platforms:
-        - linux/amd64
-    image: scoopy-scraper
+    image: ghcr.io/${GHCR_OWNER:?Set GHCR_OWNER in the Scoopy .env file}/scoopy-scraper:${IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
       egress-proxy:

@@ -39,6 +39,8 @@ an automated production deployment flow.
 - Fixed stale product details after navigating between products.
 - Fixed a verifier Chromium-process leak when browser launch exceeds its
   deadline.
+- Fixed production deployment to use the commit-tagged GHCR scraper image for
+  the verifier instead of trying to pull a local `scoopy-scraper` image.
 - Added focused frontend and API tests, plus lint and TypeScript checks for
   the frontend and scraper.
 
