@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../../shared/api/client'
 import { useTranslation } from '../../../shared/i18n'
+import { persistListingPresentation, persistProductPresentation } from '../utils/productDetailEditing'
 
 type CatalogItem = { id: number; name: string }
 type Listing = { id: number; provider_id: string | number; provider_name: string | null; ssn: string | null; product_presentation_id: number }
@@ -15,7 +16,7 @@ type Product = {
 type LegacyRecord = { id: number; provider_id: number; provider_name: string | null; providers_product_id: number | null; created_at: string; price?: string; currency?: string; status?: string }
 const inputClass = 'scoopy-field px-2 py-1 text-slate-100'
 
-export function ProductEnrichment({ product, onChanged }: { product: Product; onChanged: () => void }) {
+export function ProductEnrichment({ product, onChanged, showCatalogFields = true, showPresentationFields = true }: { product: Product; onChanged: () => void; showCatalogFields?: boolean; showPresentationFields?: boolean }) {
   const { t } = useTranslation()
   const [brands, setBrands] = useState<CatalogItem[]>([])
   const [categories, setCategories] = useState<CatalogItem[]>([])
@@ -40,7 +41,9 @@ export function ProductEnrichment({ product, onChanged }: { product: Product; on
     const load = async () => {
       try {
         const [brandResponse, categoryResponse, measureResponse, providerResponse, historyResponse, incidentResponse] = await Promise.all([
-          apiClient.get('/brands'), apiClient.get('/categories'), apiClient.get('/unit_measures'),
+          showCatalogFields ? apiClient.get('/brands') : Promise.resolve({ data: [] }),
+          showCatalogFields ? apiClient.get('/categories') : Promise.resolve({ data: [] }),
+          showPresentationFields ? apiClient.get('/unit_measures') : Promise.resolve({ data: [] }),
           apiClient.get('/providers'), apiClient.get(`/products/${product.id}/price_history`),
           apiClient.get(`/products/${product.id}/incidents`, { params: { include_resolved: true } }),
         ])
@@ -57,7 +60,7 @@ export function ProductEnrichment({ product, onChanged }: { product: Product; on
       }
     }
     void load()
-  }, [product.id, t])
+  }, [product.id, showCatalogFields, showPresentationFields, t])
 
   const run = async (action: () => Promise<unknown>) => {
     setError(null)
@@ -83,9 +86,7 @@ export function ProductEnrichment({ product, onChanged }: { product: Product; on
 
   const savePresentation = (event: FormEvent) => {
     event.preventDefault()
-    const payload = { presentation: { value: value || null, unit_measure_id: measure || null } }
-    const url = `/products/${product.id}/presentations`
-    void run(() => presentationId ? apiClient.patch(`${url}/${presentationId}`, payload) : apiClient.post(url, payload))
+    void run(() => persistProductPresentation(product.id, presentationId ? Number(presentationId) : null, value, measure))
   }
 
   const selectPresentation = (id: string) => {
@@ -99,15 +100,16 @@ export function ProductEnrichment({ product, onChanged }: { product: Product; on
     <div className="mt-6 space-y-6 border-t border-white/10 pt-5 text-sm">
       <h3 className="text-lg font-semibold">{t('products.enrichment.adminTitle')}</h3>
       {error ? <p role="alert" className="text-rose-300">{error}</p> : null}
-      <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
+      {showCatalogFields ? <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
         event.preventDefault()
         void run(() => apiClient.patch(`/products/${product.id}`, { product: { brand_id: brand || null, category_id: category || null } }))
       }}>
         <label>{t('products.enrichment.brand')}<select className={`ml-2 ${inputClass}`} value={brand} onChange={(event) => setBrand(event.target.value)}><option value="">—</option>{brands.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label>{t('products.enrichment.category')}<select className={`ml-2 ${inputClass}`} value={category} onChange={(event) => setCategory(event.target.value)}><option value="">—</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <button disabled={busy} className="scoopy-primary-button px-3 py-2 text-xs">{t('products.enrichment.save')}</button>
-      </form>
+      </form> : null}
 
+      {showPresentationFields ? <>
       <p className="text-slate-400">{t('products.enrichment.presentationEditHint')}</p>
       <form className="flex flex-wrap items-end gap-3" onSubmit={savePresentation}>
         <label>{t('products.enrichment.presentation')}<select className={`ml-2 ${inputClass}`} value={presentationId} onChange={(event) => selectPresentation(event.target.value)}><option value="">{t('products.enrichment.newPresentation')}</option>{product.presentations.map((item) => <option key={item.id} value={item.id}>{item.unit && item.unit_measure ? `${item.unit.value} ${item.unit_measure.name}` : t('products.enrichment.unknown')}</option>)}</select></label>
@@ -125,13 +127,14 @@ export function ProductEnrichment({ product, onChanged }: { product: Product; on
           <span>{listing.provider_name}: {listing.ssn}</span>
           <select className={inputClass} value={listing.product_presentation_id} disabled={busy} onChange={(event) => {
             if (window.confirm(t('products.enrichment.reassignmentConfirm'))) {
-              void run(() => apiClient.patch(`/products/${product.id}/provider_listings/${listing.id}`, { listing: { product_presentation_id: event.target.value } }))
+              void run(() => persistListingPresentation(product.id, listing.id, event.target.value))
             }
           }}>
             {product.presentations.map((item) => <option key={item.id} value={item.id}>{item.unit && item.unit_measure ? `${item.unit.value} ${item.unit_measure.name}` : t('products.enrichment.unknown')}</option>)}
           </select>
         </label>
       ))}
+      </> : null}
       <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
         event.preventDefault()
         void run(() => apiClient.post(`/products/${product.id}/provider_listings`, { listing: { provider_id: provider, ssn, product_presentation_id: selectedListingPresentation || null } }))

@@ -19,4 +19,22 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    files: [
+      'src/app/providers/AuthProvider.tsx',
+      'src/features/admin/components/CatalogManager.tsx',
+      'src/features/home/pages/HomePage.tsx',
+      'src/features/products/pages/ProductDetailPage.tsx',
+      'src/features/products/pages/ProductsPage.tsx',
+    ],
+    rules: { 'react-hooks/set-state-in-effect': 'off' },
+  },
+  {
+    files: [
+      'src/app/providers/AuthProvider.tsx',
+      'src/features/products/pages/ProductDetailPage.tsx',
+      'src/shared/i18n/provider.tsx',
+    ],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
 ])

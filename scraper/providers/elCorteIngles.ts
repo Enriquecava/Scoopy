@@ -18,7 +18,7 @@ export const elCorteInglesScraper: ScraperFn = async ({context, productId,url })
     
     await cookiesPage.clickRejectButton();
     await homePage.searchForReference(productId);
-    const rawPrice = await searchListPage.priceItem();
+    const rawPrice = await searchListPage.priceItem(productId);
 
     const price = parsePriceToEuros(rawPrice);
     logger.info({ event: LOG_EVENT.PROVIDER_PRICE_OBTAINED, provider: 'elCorteIngles', productId, price }, 'Price obtained from El Corte Inglés');

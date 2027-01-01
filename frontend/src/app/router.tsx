@@ -4,7 +4,9 @@ import { LoaderCircle } from 'lucide-react'
 import { LoginPage } from '../features/auth/pages/LoginPage'
 import { ProductDetailPage } from '../features/products/pages/ProductDetailPage'
 import { ProductsPage } from '../features/products/pages/ProductsPage'
+import { HomePage } from '../features/home/pages/HomePage'
 import { AdminPage } from '../features/admin/pages/AdminPage'
+import { SearchPage } from '../features/search/pages/SearchPage'
 import { useTranslation } from '../shared/i18n'
 import { MainLayout } from './layouts/MainLayout'
 import { useAuth } from './providers/AuthProvider'
@@ -36,6 +38,26 @@ export function AppRouter() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route
+        path="/home"
+        element={
+          <ProtectedRoute>
+            <MainLayout>
+              <HomePage />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/search"
+        element={
+          <ProtectedRoute>
+            <MainLayout>
+              <SearchPage />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/products"
         element={
           <ProtectedRoute>
@@ -65,7 +87,7 @@ export function AppRouter() {
           </ProtectedRoute>
         }
       />
-      <Route path="/" element={<Navigate to="/products" replace />} />
+      <Route path="/" element={<Navigate to="/home" replace />} />
       <Route path="*" element={<Navigate to="/products" replace />} />
     </Routes>
   )

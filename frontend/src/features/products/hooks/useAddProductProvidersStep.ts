@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiClient } from '../../../shared/api/client'
+import { areProviderRowsValid, MAX_PRODUCT_VERIFICATION_ITEMS } from '../utils/productVerification'
 
 export type Provider = {
   id: number
@@ -33,7 +34,7 @@ export function useAddProductProvidersStep({ active }: { active: boolean }) {
       const response = await apiClient.get('/providers')
       const payload = response.data
       setProviders(Array.isArray(payload?.data) ? payload.data : [])
-    } catch (err) {
+    } catch {
       setProvidersError('products.addProduct.providersLoadError')
     } finally {
       setProvidersLoading(false)
@@ -50,7 +51,7 @@ export function useAddProductProvidersStep({ active }: { active: boolean }) {
   }, [active, loadProviders])
 
   const addRow = useCallback(() => {
-    setRows((current) => [...current, createEmptyRow()])
+    setRows((current) => current.length < MAX_PRODUCT_VERIFICATION_ITEMS ? [...current, createEmptyRow()] : current)
   }, [])
 
   const removeRow = useCallback((id: string) => {
@@ -65,20 +66,12 @@ export function useAddProductProvidersStep({ active }: { active: boolean }) {
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ssn } : row)))
   }, [])
 
-  const availableProvidersForRow = useCallback(
-    (id: string) => {
-      const selectedElsewhere = new Set(
-        rows.filter((row) => row.id !== id && row.providerId !== null).map((row) => row.providerId),
-      )
-      return providers.filter((provider) => !selectedElsewhere.has(provider.id))
-    },
-    [providers, rows],
-  )
+  const availableProvidersForRow = useCallback((id: string) => {
+    void id
+    return providers
+  }, [providers])
 
-  const isValid =
-    rows.length > 0 &&
-    rows.every((row) => row.providerId !== null && row.ssn.trim().length > 0) &&
-    new Set(rows.map((row) => row.providerId)).size === rows.length
+  const isValid = areProviderRowsValid(rows)
 
   const reset = useCallback(() => {
     setRows([createEmptyRow()])
@@ -96,6 +89,7 @@ export function useAddProductProvidersStep({ active }: { active: boolean }) {
     updateRowSsn,
     availableProvidersForRow,
     isValid,
+    maxRows: MAX_PRODUCT_VERIFICATION_ITEMS,
     reset,
   }
 }

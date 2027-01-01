@@ -1,6 +1,6 @@
 class AddUniqueProviderSsnToProvidersProducts < ActiveRecord::Migration[8.1]
   def up
-    return if index_exists?(:providers_products, [:provider_id, :ssn], unique: true,
+    return if index_exists?(:providers_products, [ :provider_id, :ssn ], unique: true,
       name: "index_providers_products_on_provider_id_and_ssn")
 
     duplicates = execute(<<~SQL.squish)
@@ -15,7 +15,7 @@ class AddUniqueProviderSsnToProvidersProducts < ActiveRecord::Migration[8.1]
       raise ActiveRecord::MigrationError, "Cannot add unique provider/SSN index; duplicate pairs exist: #{pairs}"
     end
 
-    add_index :providers_products, [:provider_id, :ssn], unique: true,
+    add_index :providers_products, [ :provider_id, :ssn ], unique: true,
       name: "index_providers_products_on_provider_id_and_ssn"
   end
 

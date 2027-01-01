@@ -1,11 +1,53 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { LogOut } from 'lucide-react'
+import { BarChart3, Bell, House, Link2, LogOut, Settings, Shield, Tag } from 'lucide-react'
 import { useAuth } from '../providers/AuthProvider'
 import { useTranslation } from '../../shared/i18n'
 import type { ReactNode } from 'react'
 
 type MainLayoutProps = {
   children: ReactNode
+}
+
+function SidebarNavigation({ role }: { role: 'user' | 'admin' | null }) {
+  const { t } = useTranslation()
+
+  const linkClassName = ({ isActive }: { isActive: boolean }) =>
+    `scoopy-sidebar-link${isActive ? ' is-active' : ''}`
+
+  return (
+    <nav aria-label={t('common.mainNavigation')} className="scoopy-sidebar-nav">
+      <NavLink to="/home" end className={linkClassName}>
+        <House aria-hidden="true" className="h-5 w-5 shrink-0" />
+        <span>{t('common.home')}</span>
+      </NavLink>
+      <NavLink to="/search" className={linkClassName}>
+        <Link2 aria-hidden="true" className="h-5 w-5 shrink-0" />
+        <span>{t('common.identifier')}</span>
+      </NavLink>
+      <NavLink to="/products" className={linkClassName}>
+        <Tag aria-hidden="true" className="h-5 w-5 shrink-0" />
+        <span>{t('products.sectionTitle')}</span>
+      </NavLink>
+      <button type="button" disabled aria-disabled="true" className="scoopy-sidebar-link is-disabled">
+        <Bell aria-hidden="true" className="h-5 w-5 shrink-0" />
+        <span>{t('common.alerts')}</span>
+      </button>
+      <button type="button" disabled aria-disabled="true" className="scoopy-sidebar-link is-disabled">
+        <BarChart3 aria-hidden="true" className="h-5 w-5 shrink-0" />
+        <span>{t('common.reports')}</span>
+      </button>
+      <button type="button" disabled aria-disabled="true" className="scoopy-sidebar-link is-disabled">
+        <Settings aria-hidden="true" className="h-5 w-5 shrink-0" />
+        <span>{t('common.settings')}</span>
+      </button>
+      {role === 'admin' ? (
+        <NavLink to="/admin" className={linkClassName}>
+          <Shield aria-hidden="true" className="h-5 w-5 shrink-0" />
+          <span>{t('admin.title')}</span>
+        </NavLink>
+      ) : null}
+    </nav>
+  )
 }
 
 export function MainLayout({ children }: MainLayoutProps) {
@@ -21,35 +63,13 @@ export function MainLayout({ children }: MainLayoutProps) {
   return (
     <div className="scoopy-app">
       <header className="scoopy-header">
-        <div className="scoopy-header-inner flex items-center justify-between gap-5">
-          <Link to="/products" className="flex items-center gap-2 text-lg font-semibold">
+        <div className="scoopy-topbar-inner flex items-center justify-between gap-5">
+          <Link to="/home" className="flex items-center gap-2 text-lg font-semibold">
             <img src="/logo.png" alt="" className="h-6 w-6 rounded-md object-cover" />
             {t('common.brand')}
           </Link>
 
-          <nav aria-label={t('common.mainNavigation')} className="hidden items-center gap-1 md:flex">
-            <NavLink
-              to="/products"
-              className={({ isActive }) => `scoopy-nav-link text-sm ${isActive ? 'text-cyan-100' : ''}`}
-            >
-              {t('products.sectionTitle')}
-            </NavLink>
-            {role === 'admin' ? (
-              <NavLink
-                to="/admin"
-                className={({ isActive }) => `scoopy-nav-link text-sm ${isActive ? 'text-cyan-100' : ''}`}
-              >
-                {t('admin.title')}
-              </NavLink>
-            ) : null}
-          </nav>
-
           <div className="flex items-center gap-2">
-            {role === 'admin' ? (
-              <Link to="/admin" className="scoopy-secondary-button px-2 py-2 text-xs md:hidden">
-                {t('admin.title')}
-              </Link>
-            ) : null}
             <button
               type="button"
               onClick={() => setLocale(locale === 'es' ? 'en' : 'es')}
@@ -69,7 +89,12 @@ export function MainLayout({ children }: MainLayoutProps) {
         </div>
       </header>
 
-      <main className="scoopy-main">{children}</main>
+      <div className="scoopy-app-body">
+        <aside className="scoopy-sidebar">
+          <SidebarNavigation role={role} />
+        </aside>
+        <main className="scoopy-main">{children}</main>
+      </div>
     </div>
   )
 }

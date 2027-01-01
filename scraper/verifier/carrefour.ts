@@ -1,6 +1,7 @@
 import { HomePage } from '../page/carrefour/homePage';
 import { CookiesPage } from '../page/carrefour/cookiesPage';
 import { SearchListPage } from '../page/carrefour/searchListPage';
+import { ProductPage } from '../page/carrefour/productPage';
 import { logger, normalizeLogError, VERIFIER_LOG_EVENT } from '../utils/logger';
 import { VerifierFn } from '../utils/types';
 
@@ -26,14 +27,18 @@ export const carrefourVerifier: VerifierFn = async ({ context, productId, url })
     await homePage.clickSearchButton()
 
    
-    const image = await searchListPage.getItemImage();
+    const screenshot = await searchListPage.getItemImage();
+    await searchListPage.openProduct();
+    const productPage = new ProductPage(page);
+    const productName = await productPage.getProductName();
+    const brandName = await productPage.getBrandName();
      logger.info(
       { event: VERIFIER_LOG_EVENT.VERIFICATION_IMAGE_OBTAINED, provider: 'carrefour', productId },
       'Carrefour product image obtained',
     );
     //const base64 = image.toString('base64');
     //const dataUri = `data:image/png;base64,${base64}`;
-    return image;
+    return { screenshot, productName, brandName };
   } catch (error) {
     logger.error(
       {

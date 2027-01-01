@@ -16,7 +16,7 @@ class CreateProductVerificationBatches < ActiveRecord::Migration[8.1]
       "status IN ('pending', 'processing', 'completed', 'failed')",
       name: "product_verification_batches_status_check"
 
-    add_index :product_verification_batches, [:user_id, :created_at]
+    add_index :product_verification_batches, [ :user_id, :created_at ]
     add_index :product_verification_batches, :user_id,
       unique: true,
       where: "status IN ('pending', 'processing')",
@@ -39,7 +39,7 @@ class CreateProductVerificationBatches < ActiveRecord::Migration[8.1]
     add_check_constraint :product_verification_items,
       "status IN ('pending', 'processing', 'completed', 'failed')",
       name: "product_verification_items_status_check"
-    add_index :product_verification_items, [:product_verification_batch_id, :position], unique: true,
+    add_index :product_verification_items, [ :product_verification_batch_id, :position ], unique: true,
       name: "index_verification_items_on_batch_and_position"
   end
 end

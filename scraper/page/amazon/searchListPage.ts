@@ -10,7 +10,16 @@ export class SearchListPage {
   }
 
   async clickItem(asin: string) {
-    await this.item(asin).click();
+    await this.openProduct(asin);
+  }
+
+  async openProduct(asin: string): Promise<void> {
+    const card = this.item(asin).first();
+    await card.waitFor({ state: 'visible' });
+    const link = card.locator('h2 a, a.a-link-normal').first();
+    const href = await link.getAttribute('href');
+    if (!href) throw new Error(`Amazon product link not found for ASIN: ${asin}`);
+    await this.page.goto(new URL(href, this.page.url()).toString());
   }
   async getItemImage(asin: string): Promise<Buffer> {
     await this.item(asin).first().waitFor();

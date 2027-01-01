@@ -17,7 +17,7 @@ class ProductsController < ApplicationController
 
   # GET /products
   def index
-    allowed_params = %w[filter category_id brand_id page per_page]
+    allowed_params = %w[filter category_id brand_id category_ids brand_ids page per_page sort]
     unsupported_params = request.query_parameters.keys - allowed_params
     if unsupported_params.any?
       render json: { error: "unsupported parameter" }, status: :bad_request
@@ -25,36 +25,67 @@ class ProductsController < ApplicationController
     end
 
     page = Integer(params[:page] || 1)
-    per_page = Integer(params[:per_page] || 24)
-    category_id = Integer(params[:category_id]) if params[:category_id].present?
-    brand_id = Integer(params[:brand_id]) if params[:brand_id].present?
+    per_page = Integer(params[:per_page] || 10)
+    category_ids = parse_catalog_ids(params[:category_ids])
+    brand_ids = parse_catalog_ids(params[:brand_ids])
+    category_ids << Integer(params[:category_id]) if params[:category_id].present?
+    brand_ids << Integer(params[:brand_id]) if params[:brand_id].present?
+    category_ids.uniq!
+    brand_ids.uniq!
+    sort = params[:sort].presence || "relevance"
 
     if page < 1 || per_page < 1 || per_page > 100 ||
-        (category_id && category_id < 1) || (brand_id && brand_id < 1)
+        category_ids.any? { |id| id < 1 } || brand_ids.any? { |id| id < 1 } ||
+        !%w[relevance name_asc].include?(sort)
       render json: { error: "invalid pagination or filter parameters" }, status: :bad_request
       return
     end
 
     products = Product.all
-    products = products.where(category_id: category_id) if category_id
-    products = products.where(brand_id: brand_id) if brand_id
+    products = products.where(category_id: category_ids) if category_ids.any?
+    products = products.where(brand_id: brand_ids) if brand_ids.any?
 
     filter = params[:filter].to_s.strip
     if filter.present?
       escaped_filter = ActiveRecord::Base.sanitize_sql_like(filter)
-      products = products.where("products.name ILIKE ?", "%#{escaped_filter}%")
+      search_pattern = "%#{escaped_filter}%"
+      products = products.where(
+        "products.name ILIKE :filter OR products.id::text ILIKE :filter OR EXISTS (" \
+        "SELECT 1 FROM providers_products " \
+        "WHERE providers_products.product_id = products.id AND providers_products.ssn ILIKE :filter)",
+        filter: search_pattern
+      )
     end
 
     total_count = products.count
     total_pages = (total_count + per_page - 1) / per_page
+    ordering = "LOWER(products.name) ASC, products.id ASC"
+    if sort == "relevance" && filter.present?
+      quoted_exact = ActiveRecord::Base.connection.quote(filter.downcase)
+      quoted_prefix = ActiveRecord::Base.connection.quote("#{ActiveRecord::Base.sanitize_sql_like(filter.downcase)}%")
+      ordering = "CASE WHEN LOWER(products.name) = #{quoted_exact} THEN 0 " \
+        "WHEN LOWER(products.name) LIKE #{quoted_prefix} THEN 1 ELSE 2 END ASC, #{ordering}"
+    end
+
     products = products
       .includes(:brand, :category)
-      .order(Arel.sql("LOWER(products.name) ASC, products.id ASC"))
+      .order(Arel.sql(ordering))
       .offset((page - 1) * per_page)
       .limit(per_page)
+      .to_a
+
+    latest_prices = if products.any?
+      PriceHistory.where(product_id: products.map(&:id))
+        .select("DISTINCT ON (price_histories.product_id) price_histories.*")
+        .order(Arel.sql("price_histories.product_id ASC, price_histories.created_at DESC, price_histories.id DESC"))
+        .includes(:provider, :providers_product)
+        .index_by(&:product_id)
+    else
+      {}
+    end
 
     render json: {
-      products: products.map { |product| ProductPayload.list(product) },
+      products: products.map { |product| ProductPayload.list(product, latest_offer: latest_prices[product.id]) },
       pagination: {
         page: page,
         per_page: per_page,
@@ -82,7 +113,7 @@ class ProductsController < ApplicationController
     end
 
     name = name.strip
-    
+
     if name.blank?
       render json: { error: "name cannot be blank" }, status: :bad_request
       return
@@ -97,7 +128,7 @@ class ProductsController < ApplicationController
       render json: { error: "name must not exceed 255 characters" }, status: :bad_request
       return
     end
-    
+
     unless provider_products.is_a?(Array)
       render json: { error: "provider_products must be an array" }, status: :bad_request
       return
@@ -117,7 +148,7 @@ class ProductsController < ApplicationController
       ssn = pp_data[:ssn] || pp_data["ssn"]
 
       unless provider_id_value && ssn
-        render json: { 
+        render json: {
           error: "provider_id and ssn are required for each provider_product",
           invalid_index: index
         }, status: :bad_request
@@ -155,9 +186,28 @@ class ProductsController < ApplicationController
       { provider_id: provider_id, ssn: ssn.strip }
     end
 
+    if normalized_provider_products.map { |item| [ item[:provider_id], item[:ssn] ] }.uniq.length != normalized_provider_products.length
+      render json: { error: "duplicate provider_id and ssn pairs are not allowed" }, status: :bad_request
+      return
+    end
+
+    if normalized_provider_products.length > ProductVerificationService::MAX_BATCH_SIZE
+      render json: { error: "provider_products cannot exceed #{ProductVerificationService::MAX_BATCH_SIZE} items" }, status: :bad_request
+      return
+    end
+
+    requested_brand_id = params[:brand_id]
+    requested_brand_name = params[:brand_name].to_s.strip.presence
+
     begin
       @product = ActiveRecord::Base.transaction do
-        product = Product.create!(name: name)
+        brand = if requested_brand_id.present?
+          Brand.find(requested_brand_id)
+        elsif requested_brand_name.present?
+          normalized_name = normalize_brand_name(requested_brand_name)
+          Brand.all.detect { |candidate| normalize_brand_name(candidate.name) == normalized_name } || Brand.create!(name: requested_brand_name)
+        end
+        product = Product.create!(name: name, brand: brand)
 
         normalized_provider_products.each do |provider_product_data|
           provider_id = provider_product_data[:provider_id]
@@ -207,7 +257,7 @@ class ProductsController < ApplicationController
     render json: ProductPayload.detail(@product), status: :created, location: @product
   end
 
-  #PATCH/PUT /products/1
+  # PATCH/PUT /products/1
   def update
     product_params = update_product_params
     providers_products_attributes = product_params.delete(:providers_products_attributes)
@@ -239,7 +289,7 @@ class ProductsController < ApplicationController
             payload: { error: "ssn cannot be blank" }
           ) if normalized_ssn.blank?
 
-          candidate_pairs << [provider_id, normalized_ssn]
+          candidate_pairs << [ provider_id, normalized_ssn ]
           existing = duplicate_provider_product(provider_id, normalized_ssn, excluding_id: providers_product.id)
           raise_duplicate_provider_product(existing) if existing
 
@@ -262,7 +312,7 @@ class ProductsController < ApplicationController
 
     render_duplicate_provider_product(conflict)
   rescue ActiveRecord::RecordInvalid => e
-    render json: { errors: [{ error: "validation_failed", details: e.record.errors.full_messages }] }, status: :unprocessable_content
+    render json: { errors: [ { error: "validation_failed", details: e.record.errors.full_messages } ] }, status: :unprocessable_content
   rescue ActiveRecord::RecordNotDestroyed
     render json: { error: "in_use" }, status: :conflict
   end
@@ -289,8 +339,8 @@ class ProductsController < ApplicationController
     history_scope = @product.price_histories
     history_scope = history_scope.where(created_at: period_start..) if period_start
     history_fields = {
-      only: [:id, :price, :currency, :created_at, :provider_id, :providers_product_id, :product_presentation_id],
-      methods: [:provider_name]
+      only: [ :id, :price, :currency, :created_at, :provider_id, :providers_product_id, :product_presentation_id ],
+      methods: [ :provider_name ]
     }
     histories = history_scope.includes(:provider).order(created_at: :desc).as_json(**history_fields)
     latest_prices = @product.price_histories
@@ -317,7 +367,7 @@ class ProductsController < ApplicationController
       .map do |incident|
         incident.as_json(
           only: %i[id product_id provider_id providers_product_id product_presentation_id status created_at],
-          methods: [:provider_name]
+          methods: [ :provider_name ]
         )
       end
 
@@ -397,6 +447,14 @@ class ProductsController < ApplicationController
   end
 
   private
+
+  def parse_catalog_ids(value)
+    Array(value).flat_map { |item| item.to_s.split(",") }.reject(&:blank?).map { |id| Integer(id) }.uniq
+  end
+    def normalize_brand_name(value)
+      I18n.transliterate(value.to_s).strip.downcase.gsub(/\s+/, " ")
+    end
+
     def duplicate_provider_product(provider_id, ssn, excluding_id: nil)
       return if provider_id.blank? || ssn.blank?
 
@@ -423,7 +481,7 @@ class ProductsController < ApplicationController
       if conflict
         raise_duplicate_provider_product(conflict)
       else
-        render json: { errors: [{ error: "provider_product_conflict" }] }, status: :unprocessable_content
+        render json: { errors: [ { error: "provider_product_conflict" } ] }, status: :unprocessable_content
       end
     rescue ProductCreationError => e
       render json: e.payload, status: e.status
@@ -437,14 +495,14 @@ class ProductsController < ApplicationController
     def post_product_params
       params.require(:product).permit(
         :name,
-        providers_products_attributes: [:ssn, :provider_id]
+        providers_products_attributes: [ :ssn, :provider_id ]
       )
     end
 
     def update_product_params
       params.require(:product).permit(
         :name, :brand_id, :category_id,
-        providers_products_attributes: [:id, :ssn, :provider_id, :_destroy]
+        providers_products_attributes: [ :id, :ssn, :provider_id, :_destroy ]
       )
     end
 end

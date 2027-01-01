@@ -43,15 +43,15 @@ The Compose services use Linux `amd64` images, matching the API's locked
 platform and the deployment configuration. An `x86_64` Linux server runs these
 natively; an ARM server needs working `amd64` emulation and is not the native
 deployment target. Install Docker Engine and a Compose plugin that supports
-`include` (Compose 2.20 or newer); the host also needs outbound access to build
-images and to reach provider websites.
+`include` (Compose 2.20 or newer); the host also needs outbound access to reach
+GHCR and provider websites.
 
 Copy `example.env` to `.env` and configure the database, Rails secrets,
-`TUNNEL_NETWORK_NAME`, `VITE_API_URL` (the public HTTPS API URL), and
-`CORS_ALLOWED_ORIGINS` (including the public HTTPS frontend origin). The
-frontend URL is compiled into the image, so rebuild it when `VITE_API_URL`
-changes. After confirming the external network and tunnel routes, use either
-the Compose commands or the individual [Docker run scripts](#docker-run-scripts)
+`TUNNEL_NETWORK_NAME`, and `CORS_ALLOWED_ORIGINS` (including the public HTTPS
+frontend origin). Set the public HTTPS API URL in the Actions variable
+`VITE_API_URL`; the deployment workflow compiles it into the frontend image.
+After confirming the external network and tunnel routes, use either the
+automated deployment or the individual [Docker run scripts](#docker-run-scripts)
 below.
 
 Compose also provides `scoopy-*` DNS aliases for the API, frontend, scraper,
@@ -90,10 +90,11 @@ can resolve `api` and `frontend`.
 
 At a high level, Scoopy works like this:
 
-1. The scraper reads product identifiers from the database and visits each tenant site.
-2. The scraper extracts the current price and stores it in the historical price tables.
-3. The API serves the stored products and price history to clients.
-4. The frontend presents that information in a user-friendly interface.
+1. Users find provider product identifiers from a URL or enter an existing provider listing.
+2. The API queues verification and identification work for the scraper service.
+3. The scheduled scraper reads provider listings, collects prices, and stores price history.
+4. The API serves product catalogs, offers, price history, incidents, and recent price drops to the frontend.
+5. Administrators manage catalogs, product presentations, and provider listings in the frontend.
 
 The goal is to centralize price monitoring so the project can track changes over time and make the data easy to inspect.
 
@@ -118,14 +119,53 @@ flowchart LR
     D --> E[Frontend]
     E --> F[Users]
 ```
+## Automated deployment
+
+Merges pushed to `main` run the CI workflow. After that run succeeds, the
+deployment workflow builds four `linux/amd64` images (API, frontend, scraper,
+and egress proxy), publishes each to private GHCR packages with the full commit
+SHA and `latest` tags, then deploys that exact SHA on the server. The verifier uses
+the scraper image. Production deploys are serialized. The existing scraper is
+stopped before the API starts so database migrations finish before a new batch
+worker starts.
+
+Configure these repository Actions settings before the first deployment:
+
+- Variable `VITE_API_URL`: public HTTPS API URL compiled into the frontend.
+- Variable `DEPLOY_PATH`: absolute path to the deployment directory on the
+  server, for example `/opt/scoopy`.
+
+Install a GitHub Actions self-hosted runner on the server, register it to this
+repository, and add the custom label `scoopy-production` (the workflow also
+requires the default `self-hosted`, `linux`, and `x64` labels). Run the runner
+as a service under a dedicated Linux account that can read the deployment
+directory and execute Docker commands. The server only needs outbound HTTPS
+access to GitHub Actions and GHCR; it needs no inbound SSH port for deployment.
+Keep pull request CI on GitHub-hosted runners and do not assign the production
+runner to pull request jobs.
+
+The workflow uses its `GITHUB_TOKEN` to publish and to authenticate the server
+for private image pulls. Allow GitHub Actions access to the four GHCR packages.
+The server's deployment directory needs a production `.env` with the database,
+Rails, tunnel network, and scraper settings listed in `example.env`. The
+workflow supplies `GHCR_OWNER` from the repository owner when it runs Compose;
+set it in `.env` too if you run Compose manually. Existing PostgreSQL and
+`cloudflared` stay outside Scoopy's Compose project. The tunnel's Docker network
+name must match `TUNNEL_NETWORK_NAME` in `.env`.
+
+Deployments keep Compose volumes and remove only unused images older than seven
+days. To roll back, run Compose from the deployment directory with a previous
+commit SHA as `IMAGE_TAG`, for example `IMAGE_TAG=<sha> docker compose up -d --wait`;
+the matching GHCR image tags must still exist.
+
 ## Docker Compose commands
 
 Run these commands from the repository root after configuring `.env` and
 confirming that the external tunnel network exists:
 
 ```bash
-mkdir -p scraper/tmp/error-screenshots
-docker compose up -d --build
+docker compose pull
+docker compose up -d --wait
 docker compose ps
 docker compose logs api verifier scraper frontend
 ```
@@ -280,6 +320,9 @@ For the implementation details of each part, see:
 
 - [Add Product Wizard](docs/add-product-feature.md)
 - [Admin Features](docs/admin-feature.md)
+- [Product presentations and catalogs](docs/product-model-design.md)
+- [Logging setup and current destinations](docs/logging-setup.md)
 - [Frontend README](frontend/README.md)
 - [Scoopy API README](scoopy-api/README.md)
 - [Scraper README](scraper/README.md)
+- [Verifier guide](scraper/verifier/README.md)

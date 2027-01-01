@@ -21,10 +21,12 @@ async function main() {
   });
 
   try {
-    const screenshot = await verifyProductExist(providerId, ssn);
+    const result = await verifyProductExist(providerId, ssn);
 
     console.log('Verificación completada');
-    console.log('Screenshot:', screenshot);
+    console.log('Screenshot:', result.fileName);
+    console.log('Product name:', result.productName ?? '(not found)');
+    console.log('Brand name:', result.brandName ?? '(not found)');
   } catch (error) {
     console.error('Error ejecutando verifier:', error);
   }

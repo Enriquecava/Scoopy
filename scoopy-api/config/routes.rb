@@ -1,11 +1,12 @@
 Rails.application.routes.draw do
   devise_for :users,
-           skip: [:registrations],
+           skip: [ :registrations ],
            defaults: { format: :json },
            controllers: {
              sessions: "users/sessions"
            }
   resources :users, only: :create, defaults: { format: :json }
+  get "dashboard/recent_price_drops", to: "dashboard#recent_price_drops", defaults: { format: :json }
   get "screenshots/:filename", to: "products#screenshot", as: :product_screenshot
 
   resources :products, defaults: { format: :json } do

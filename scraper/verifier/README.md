@@ -11,12 +11,12 @@ Input:
 - `ssn` (provider product identifier used by that tenant)
 
 Output:
-- `Promise<string>` with the generated PNG filename after the screenshot is persisted to `scraper/tmp/screenshot`.
+- Screenshot filename and the product name and brand read from the provider product page. Name and brand can be `null` when the provider does not expose them.
 - On failure, a diagnostic PNG is saved to `scraper/tmp/error-screenshots` before the browser closes.
 
 ## Entry Point
 
-Main function: `verifyProductExist(provider_id: number, ssn: string): Promise<string>`
+Main function: `verifyProductExist(provider_id: number, ssn: string): Promise<{ fileName: string; productName: string | null; brandName: string | null }>`
 
 Defined in:
 - `scraper/function/verifier.ts`
@@ -48,8 +48,8 @@ The verifier resolves the provider implementation using these ids:
 4. Creates a browser context with anti-bot oriented defaults (user-agent, headers, webdriver override).
 5. Fetches the provider base URL from PostgreSQL (`providers.url`).
 6. Runs the provider-specific search flow.
-7. Captures the screenshot as a PNG buffer.
-8. Persists it under `scraper/tmp/screenshot` and returns the generated filename.
+7. Captures the matched search result as a PNG buffer, then opens its product page and reads the product name and brand.
+8. Persists the screenshot under `scraper/tmp/screenshot` and returns the filename and metadata.
 9. Always closes the browser in `finally`.
 
 When verification fails after a page has opened, the current page is captured
@@ -82,18 +82,19 @@ Main events:
 - `verifier.input.invalid_product`
 - `verifier.provider.unsupported`
 
-You can persist logs with:
-- `SCRAPER_LOG_FILE=/path/to/verifier.log`
+Verifier logs are written as structured JSON to stdout. In Docker, inspect them
+with `docker compose logs verifier` or forward the container logs through the
+deployment's logging collector.
 
 ## Run It Manually
 
-There is currently no dedicated CLI wrapper in `scraper/function/verifier.ts`; the file exports the verifier function. You can execute it from the repository root with `tsx` and it will persist the screenshot automatically:
+Use the debug entry point from the `scraper/` directory to run the verifier manually. It persists the screenshot and prints the filename and metadata:
 
 ```bash
-npx tsx -e "import { verifyProductExist } from './scraper/function/verifier.ts'; const fileName = await verifyProductExist(4, '2611823'); console.log(fileName);"
+npx tsx function/debug-verifier.ts 4 2611823
 ```
 
-This creates a screenshot file under `scraper/tmp/screenshot/` and prints its generated filename.
+This creates a screenshot file under `scraper/tmp/screenshot/` and prints its filename and metadata.
 Failure screenshots are written to `scraper/tmp/error-screenshots/`. In Docker
 Compose this same host folder is mounted into both scraper and verifier services.
 Set `ERROR_SCREENSHOT_DIR` to use a different local or container path.

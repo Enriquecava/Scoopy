@@ -20,7 +20,7 @@ Additional core libraries in this app:
 
 ## Prerequisites
 
-- Node.js 20+ (recommended)
+- Node.js `20.19+` or `22.12+` (the CI workflow uses Node `26.5.0`)
 - npm 10+ (recommended)
 - Scoopy backend API running (default: `http://localhost:3000`)
 
@@ -118,10 +118,25 @@ src/
         LoginForm.tsx
       pages/
         LoginPage.tsx
+    admin/
+      pages/
+        AdminPage.tsx
     products/
+      components/
+        ProductEnrichment.tsx
+        ProductIdentifierLookup.tsx
+        ProviderOfferCard.tsx
+      hooks/
+        useProductIdentifierLookup.ts
       pages/
         ProductsPage.tsx
         ProductDetailPage.tsx
+    search/
+      pages/
+        SearchPage.tsx
+    home/
+      pages/
+        HomePage.tsx
   shared/
     api/
       client.ts
@@ -153,9 +168,12 @@ src/
 Defined in `src/app/router.tsx`:
 
 - `/login`: login page.
+- `/home`: dashboard with recent price drops and catalog summaries (protected route).
+- `/search`: product identifier lookup by provider URL (protected route).
 - `/products`: product list (protected route).
 - `/products/:id`: product detail + price history (protected route).
-- `/` and `*`: redirect to `/products`.
+- `/admin`: catalog management (protected; admin role required).
+- `/`: redirects to `/home`; unknown paths redirect to `/products`.
 
 Protected pages use `ProtectedRoute`, which checks auth and shows a loading state while auth is hydrated.
 
@@ -188,15 +206,26 @@ Axios client lives in `src/shared/api/client.ts`.
 
 Current endpoints:
 
-- `GET /products`
-- `GET /products?filter=<term>`
-- `GET /products?category_id=<id>&brand_id=<id>&page=<number>&per_page=<size>`
-- `GET /categories` (includes product counts)
-- `GET /brands`
+- `GET /dashboard/recent_price_drops`
+- `GET /providers`
+- `GET /products` with `filter`, `brand_ids`, `category_ids`, `page`, `per_page`, and `sort`
+- `GET /brands`, `GET /categories`, and `GET /unit_measures`
 - `GET /products/:id`
 - `GET /products/:id/price_history`
+- `GET /products/:id/incidents`
+- `POST /products/verify` and `GET /products/verification_batches/:id`
+- `POST /product_identifications` and `GET /product_identifications/:id`
+- Admin endpoints for catalogs, product presentations, and provider listings
 
 UI logic currently tolerates multiple response shapes (`array`, `data`, `products`) and sanitizes invalid records before rendering.
+
+The home page shows catalog totals, category shortcuts, and up to three recent
+price drops. Product detail includes offers and price history by presentation;
+admins can manage catalog assignments, presentations, and provider listings
+there. The protected `/search` page provides identifier lookup and returns
+provider SKUs without creating a product. The shared Axios client also
+dispatches an unauthorized event for authenticated `401` responses so the auth
+provider can clear the session.
 
 ## Internationalization
 
@@ -231,6 +260,7 @@ Team conventions for this codebase:
 Before opening or merging a PR, verify:
 
 - [ ] Branch is up to date with `dev`.
+- [ ] `npm test` passes.
 - [ ] `npm run lint` passes.
 - [ ] `npm run build` passes.
 - [ ] New UI strings are translated in `es` and `en`.
@@ -256,8 +286,15 @@ Before opening or merging a PR, verify:
 - Locale does not persist:
   - Verify local storage access in browser settings.
 
-## Suggested Next Improvements
+## Tests
 
-- Add unit/integration tests for auth and product pages.
-- Introduce a shared typed API contract between backend and frontend.
-- Add centralized HTTP error handling with Axios interceptors.
+Run the frontend tests from `frontend/`:
+
+```bash
+npm test
+```
+
+The current Vitest suite covers product and search pages, catalog management,
+identifier lookup, price normalization, product verification, and
+internationalization. The repository CI runs these tests and the production
+build; `npm run lint` also runs ESLint and the TypeScript project check.
